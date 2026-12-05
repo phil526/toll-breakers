@@ -17,48 +17,53 @@ const LEVELS = (function () {
   function roof(o, x, y, m) { P(o, 'beam', x - 0.9, y + 0.2, m); P(o, 'beam', x + 0.9, y + 0.2, m); P(o, 'plank', x, y + 0.54, m); return y + 0.68; }
   function keg(o, x, y) { P(o, 'keg', x, y + 0.4, 'keg'); return y + 0.8; }
   function deck(o, x, w, h) { o.ground.push({ x, y: h / 2, w, h, look: 'bridge' }); return h; }
-  function fin(o, name, heroes, extra) { let r = 0; o.pieces.forEach((p) => r = Math.max(r, p.x)); o.foes.forEach((f) => r = Math.max(r, f.x)); o.right = r + 3; o.left = -7; o.name = name; o.heroes = heroes; Object.assign(o, extra || {}); return o; }
+  function sign(o, x, y) { P(o, 'sign', x, y + 0.42, 'sign'); return y + 0.84; }
+  function raft(o, x, w, extra) { o.rafts = o.rafts || []; o.rafts.push(Object.assign({ x, y: -0.12, w, h: 0.5 }, extra || {})); return 0.13; }
+  function rope(o, x1, y1, x2, y2) { o.ropes = o.ropes || []; o.ropes.push({ x1, y1, x2, y2 }); }
+  function fin(o, name, heroes, extra) { let r = 0; o.pieces.forEach((p) => r = Math.max(r, p.x)); o.foes.forEach((f) => r = Math.max(r, f.x)); (o.rafts || []).forEach((q) => r = Math.max(r, q.x + q.w / 2 - 2)); o.right = r + 3; o.left = -7; o.name = name; o.heroes = heroes; Object.assign(o, extra || {}); return o; }
 
   const out = [];
   // ---------- MILLRACE BRIDGE ----------
   { const o = L(); // 1-1: first toll booth, two goblins
     let y = hut(o, 24, 0); F(o, 'goblin', 24, 0.45); F(o, 'goblin', 24, y + 0.45);
     hut(o, 27.4, 0); P(o, 'post', 29.6, 0.95, 'reed');
-    out.push(fin(o, 'Millrace Bridge', ['bristle', 'bristle', 'bristle'], { area: 0, tip: 'DRAG BACK ON THE SLING AND LET GO. TAP IN FLIGHT: BRISTLE SPLITS IN THREE' })); }
+    out.push(fin(o, 'Millrace Bridge', ['bristle', 'bristle', 'bristle'], { area: 0, goal: { k: 'spare', n: 2 }, tip: 'DRAG BACK ON THE SLING AND LET GO. TAP IN FLIGHT: BRISTLE SPLITS IN THREE' })); }
   { const o = L(); // 1-2: two-storey booth, stone base
     const d = deck(o, 28, 10, 1.2);
     let y = hut(o, 25.5, d); F(o, 'goblin', 25.5, d + 0.45); y = hut(o, 25.5, y); F(o, 'goblin', 25.5, y + 0.45);
-    blocks(o, 29, d, 2, 'stone'); y = hut(o, 31, d); F(o, 'goblin', 31, d + 0.45); roof(o, 31, y);
-    out.push(fin(o, 'Millrace Weighhouse', ['bristle', 'cobble', 'bristle', 'bristle'], { area: 0, tip: 'COBBLE IS HEAVY. TAP IN FLIGHT AND HE DROPS LIKE A STONE' })); }
+    blocks(o, 29, d, 2, 'stone'); y = hut(o, 31, d); F(o, 'goblin', 31, d + 0.45); y = roof(o, 31, y); sign(o, 31, y);
+    out.push(fin(o, 'Millrace Weighhouse', ['bristle', 'cobble', 'bristle', 'bristle'], { area: 0, goal: { k: 'sign' }, tip: 'COBBLE IS HEAVY. TAP IN FLIGHT AND HE DROPS LIKE A STONE' })); }
   { const o = L(); // 1-3: the toll gate with the TOLL sign, an imp and goblins behind reed walls
     const d = deck(o, 30, 14, 1.2);
-    P(o, 'bale', 23.6, d + 0.4, 'reed'); P(o, 'bale', 23.6, d + 1.2, 'reed');
+    P(o, 'bale', 23.6, d + 0.4, 'hay'); P(o, 'bale', 23.6, d + 1.2, 'hay');
     let y = hut(o, 26.5, d); F(o, 'goblin', 26.5, d + 0.45); y = hut(o, 26.5, y); F(o, 'imp', 26.5, y + 0.4);
     keg(o, 29.2, d);
     y = hut(o, 31.8, d); F(o, 'goblin', 31.8, d + 0.45); y = hut(o, 31.8, y); P(o, 'long', 32.6, y + 0.18); F(o, 'goblin', 31.2, y + 0.73);
     P(o, 'tall', 34.6, d + 1.5); F(o, 'imp', 35.6, d + 0.4);
-    out.push(fin(o, 'Millrace Toll Gate', ['bristle', 'wick', 'cobble', 'bristle'], { area: 0, tip: 'WICK SETS WOOD ALIGHT. KEGS GO BOOM' })); }
+    out.push(fin(o, 'Millrace Toll Gate', ['bristle', 'wick', 'cobble', 'bristle'], { area: 0, goal: { k: 'kegs' }, tip: 'WICK SETS WOOD ALIGHT. HAYSTACKS GO UP LIKE TORCHES, KEGS GO BOOM' })); }
   // ---------- WEIR CROSSING ----------
   { const o = L(); // 2-1: stone towers, first Mossback
     const d = deck(o, 31, 14, 1.4);
     let y = hut(o, 26, d, 'stone'); F(o, 'goblin', 26, d + 0.45); y = hut(o, 26, y); F(o, 'goblin', 26, y + 0.45);
-    y = blocks(o, 29.3, d, 3, 'stone'); P(o, 'plank', 30.4, y + 0.14);
+    y = blocks(o, 29.3, d, 3, 'stone'); P(o, 'plank', 30.4, y + 0.14, 'ice');
     y = hut(o, 31.6, d, 'stone'); F(o, 'mossback', 31.6, d + 0.62); y = hut(o, 31.6, y, 'stone'); F(o, 'imp', 31.6, y + 0.4);
     keg(o, 34.2, d); P(o, 'bale', 35.8, d + 0.4, 'reed'); F(o, 'goblin', 35.8, d + 1.25);
-    out.push(fin(o, 'Weir Crossing', ['puff', 'bristle', 'cobble', 'wick'], { area: 1, tip: 'PUFF SWELLS UP AND SHOVES EVERYTHING NEAR HIM' })); }
+    out.push(fin(o, 'Weir Crossing', ['puff', 'bristle', 'cobble', 'wick'], { area: 1, wind: 1.6, riverFrom: 38, goal: { k: 'washed', n: 1 }, tip: 'PUFF SHOVES EVERYTHING NEAR HIM. WIND BENDS YOUR SHOT; KNOCK TROLLS INTO THE RIVER' })); }
   { const o = L(); // 2-2: the sluice house, high and narrow
     const d = deck(o, 31, 12, 1.4);
     let y = d; for (let i = 0; i < 3; i++) { y = hut(o, 28, y); F(o, i === 2 ? 'mossback' : 'goblin', 28, y - (i === 2 ? 0 : 0) + (i === 2 ? 0.62 : 0.45)); }
     keg(o, 30.6, d); keg(o, 30.6, d + 0.8);
     y = d; for (let i = 0; i < 2; i++) { y = hut(o, 33.2, y, i ? 'wood' : 'stone'); } F(o, 'imp', 33.2, d + 0.4); F(o, 'goblin', 33.2, y + 0.45);
-    out.push(fin(o, 'Sluice House', ['bristle', 'wick', 'puff', 'cobble'], { area: 1 })); }
+    o.ground.push({ x: 36.4, y: d + 1.6, w: 1.0, h: 3.2, look: 'stone' }); o.ground.push({ x: 41.6, y: d + 1.6, w: 1.0, h: 3.2, look: 'stone' });
+    rope(o, 36.9, d + 3.15, 41.1, d + 3.15); F(o, 'goblin', 39.0, d + 3.7);
+    out.push(fin(o, 'Sluice House', ['bristle', 'wick', 'puff', 'cobble', 'bristle'], { area: 1, wind: -1.2, riverFrom: 42.1, goal: { k: 'rope' }, tip: 'ROPE BRIDGES SWING. BURN OR SNAP THE ROPE AND THE GOBLIN GOES IN THE RIVER' })); }
   { const o = L(); // 2-3: first troll, Grumbold, behind a stone wall
     const d = deck(o, 32, 16, 1.4);
-    blocks(o, 25.5, d, 3, 'stone'); blocks(o, 26.5, d, 2, 'stone'); P(o, 'bale', 26.5, d + 2.4, 'reed');
+    blocks(o, 25.5, d, 3, 'moss'); blocks(o, 26.5, d, 2, 'moss'); P(o, 'bale', 26.5, d + 2.4, 'hay');
     let y = hut(o, 29.6, d, 'stone', 'slab'); P(o, 'pillar', 28.6, y + 0.75, 'stone'); P(o, 'pillar', 30.6, y + 0.75, 'stone'); P(o, 'slab', 29.6, y + 1.75, 'stone'); F(o, 'goblin', 29.6, y + 0.45);
     F(o, 'troll', 33.4, d + 0.95); P(o, 'tall', 32.0, d + 1.5); P(o, 'tall', 34.8, d + 1.5); P(o, 'long', 33.4, d + 3.18);
-    keg(o, 33.4, d + 3.28); keg(o, 36.6, d); F(o, 'goblin', 37.8, d + 0.45);
-    out.push(fin(o, 'Grumbold\'s Toll', ['cobble', 'bristle', 'wick', 'puff'], { area: 1, tip: 'TROLLS TAKE A LOT OF KNOCKING DOWN' })); }
+    F(o, 'goblin', 33.4, d + 3.81); keg(o, 36.6, d); F(o, 'goblin', 37.8, d + 0.45);
+    out.push(fin(o, 'Grumbold\'s Toll', ['cobble', 'bristle', 'wick', 'puff'], { area: 1, wind: 1.0, riverFrom: 40, goal: { k: 'moss' }, tip: 'MOSSY STONE: ONLY COBBLE CAN CRACK IT. TROLLS TAKE A LOT OF KNOCKING DOWN' })); }
   // ---------- TOLLMAW'S GATE ----------
   { const o = L(); // 3-1: twin trolls
     const d = deck(o, 33, 18, 1.6);
@@ -66,13 +71,13 @@ const LEVELS = (function () {
     P(o, 'tall', 28.4, d + 1.5); P(o, 'tall', 31.2, d + 1.5); P(o, 'long', 29.8, d + 3.18); F(o, 'troll', 29.8, d + 0.95);
     keg(o, 32.6, d); P(o, 'tall', 34.0, d + 1.5); P(o, 'tall', 36.8, d + 1.5); P(o, 'long', 35.4, d + 3.18); F(o, 'troll', 35.4, d + 0.95);
     F(o, 'goblin', 35.4, d + 3.73); blocks(o, 38.6, d, 2, 'stone'); F(o, 'mossback', 38.6, d + 2.62);
-    out.push(fin(o, 'Twin Trolls\' Span', ['bristle', 'cobble', 'wick', 'puff', 'cobble'], { area: 2 })); }
+    out.push(fin(o, 'Twin Trolls\' Span', ['thistle', 'cobble', 'wick', 'puff', 'cobble'], { area: 2, goal: { k: 'spare', n: 1 }, tip: 'THISTLE THE OWL GLIDES. TAP TO DROP A SEED-BOMB' })); }
   { const o = L(); // 3-2: the keg store
     const d = deck(o, 33, 16, 1.6);
     let y = hut(o, 27, d); keg(o, 26.5, d); keg(o, 27.5, d); y = hut(o, 27, y); F(o, 'goblin', 27, y + 0.45);
     y = hut(o, 30.4, d, 'stone'); F(o, 'mossback', 30.4, d + 0.62); y = hut(o, 30.4, y, 'stone'); F(o, 'mossback', 30.4, y + 0.62);
     keg(o, 33, d); keg(o, 33, d + 0.8); y = hut(o, 35.6, d); F(o, 'troll', 35.6, y + 0.95);
-    out.push(fin(o, 'Powder Store', ['wick', 'bristle', 'puff', 'cobble', 'bristle'], { area: 2 })); }
+    out.push(fin(o, 'Powder Store', ['wick', 'thistle', 'puff', 'cobble', 'bristle'], { area: 2, goal: { k: 'kegs' } })); }
   { const o = L(); // 3-3: OLD TOLLMAW on his gatehouse
     const d = deck(o, 35, 22, 1.8);
     blocks(o, 26, d, 3, 'stone'); F(o, 'goblin', 26, d + 3.45);
@@ -83,12 +88,62 @@ const LEVELS = (function () {
     F(o, 'mossback', 34.4, d + 0.62); F(o, 'mossback', 36.4, d + 0.62);
     F(o, 'tollmaw', 35.4, d + 3.5 + 1.45);
     keg(o, 39.6, d); y = hut(o, 41.6, d, 'stone'); F(o, 'troll', 41.6, y + 0.95);
-    out.push(fin(o, 'Old Tollmaw\'s Gatehouse', ['cobble', 'bristle', 'wick', 'puff', 'cobble', 'bristle'], { area: 2, boss: true })); }
+    // what his lads put back up when he is knocked down (phase 2, then phase 3)
+    const re1 = L(); [33.4, 37.4].forEach((x) => P(re1, 'pillar', x, d + 0.75, 'stone')); P(re1, 'slab', 34.4, d + 1.75, 'stone'); P(re1, 'slab', 36.4, d + 1.75, 'stone'); keg(re1, 31.6, d); P(re1, 'bale', 39.4, d + 0.4, 'hay');
+    const re2 = L(); [33.4, 37.4].forEach((x) => P(re2, 'post', x, d + 0.95)); P(re2, 'long', 35.4, d + 2.08); P(re2, 'bale', 31.8, d + 0.4, 'hay'); keg(re2, 39.4, d);
+    out.push(fin(o, 'Old Tollmaw\'s Gatehouse', ['cobble', 'bristle', 'wick', 'puff', 'cobble', 'thistle'], { area: 2, boss: true, bossHome: { x: 35.4, y: d + 3.5 + 1.45 },
+      rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble'], ['bristle', 'puff']], goal: { k: 'spare', n: 1 },
+      tip: 'OLD TOLLMAW GETS UP TWICE. THE THIRD TIME, KNOCK HIS IRON CROWN OFF FIRST' })); }
+  // ---------- THE MOONLIT FERRY (forts on bobbing rafts) ----------
+  { const o = L(); // 4-1: the ferry landing
+    let t = raft(o, 24, 5.4); let y = hut(o, 23.4, t); F(o, 'goblin', 23.4, t + 0.45); F(o, 'goblin', 23.4, y + 0.45); keg(o, 25.6, t);
+    t = raft(o, 31, 4.6, { ph: 1.7 }); y = hut(o, 31, t, 'stone'); F(o, 'imp', 31, t + 0.4); sign(o, 31, y); 
+    out.push(fin(o, 'Ferry Landing', ['bristle', 'thistle', 'cobble', 'bristle'], { area: 3, riverFrom: 9, goal: { k: 'washed', n: 2 }, tip: 'THE FORTS FLOAT. KNOCK THEM OFF THE RAFTS INTO THE RIVER' })); }
+  { const o = L(); // 4-2: lantern rafts, ice and a crosswind
+    let t = raft(o, 23.5, 4.4); let y = hut(o, 23.5, t, 'wood', 'plank'); P(o, 'plank', 23.5, y + 0.17, 'ice'); F(o, 'goblin', 23.5, t + 0.45); F(o, 'imp', 23.5, y + 0.74);
+    t = raft(o, 29.5, 4.6, { ph: 2.2 }); y = blocks(o, 28.6, t, 2, 'ice'); F(o, 'mossback', 30.4, t + 0.62); F(o, 'goblin', 28.6, y + 0.45);
+    t = raft(o, 35.5, 4.4, { ph: 0.6 }); y = hut(o, 35.5, t, 'stone'); F(o, 'goblin', 35.5, t + 0.45); y = hut(o, 35.5, y); F(o, 'imp', 35.5, y + 0.4);
+    out.push(fin(o, 'Lantern Rafts', ['wick', 'puff', 'thistle', 'bristle', 'cobble'], { area: 3, riverFrom: 9, wind: -1.4, goal: { k: 'ice' }, tip: 'ICE IS SLIPPERY AND SHATTERS' })); }
+  { const o = L(); // 4-3: the ferryman's toll, a troll on the big raft behind a mossy wall
+    let t = raft(o, 25, 4, { amp: 0.08 }); blocks(o, 24.4, t, 2, 'moss'); blocks(o, 25.6, t, 1, 'moss'); F(o, 'imp', 25.6, t + 1.4);
+    t = raft(o, 33, 8.4, { amp: 0.07, per: 4 }); let y = hut(o, 30.6, t, 'stone'); F(o, 'goblin', 30.6, t + 0.45); F(o, 'mossback', 30.6, y + 0.62);
+    P(o, 'tall', 33.2, t + 1.5); P(o, 'tall', 35.6, t + 1.5); P(o, 'long', 34.4, t + 3.18); F(o, 'troll', 34.4, t + 0.95); sign(o, 34.4, t + 3.36); keg(o, 36.6, t);
+    out.push(fin(o, 'The Ferryman\'s Toll', ['cobble', 'thistle', 'wick', 'puff', 'bristle', 'cobble'], { area: 3, riverFrom: 9, wind: 0.8, goal: { k: 'sign' } })); }
+  // ---------- the daily bridge: a fort built from the date (same for everyone that day) ----------
+  out.daily = function (seed) {
+    let st = seed >>> 0 || 1; const R = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; }; const pick = (a) => a[Math.floor(R() * a.length)];
+    const o = L(); const area = Math.floor(R() * 4); const onRafts = area === 3; const deckH = onRafts ? 0 : 1.2 + Math.round(R() * 3) * 0.2;
+    let x = 24 + R() * 2; const n = 3 + Math.floor(R() * 2); const goals = ['spare'];
+    if (!onRafts) deck(o, x + n * 3.4 / 2 + 1, n * 3.6 + 6, deckH);
+    for (let i = 0; i < n; i++) {
+      const base = onRafts ? raft(o, x, 4.2, { ph: R() * 6 }) : deckH; const kind = pick(['hut', 'hut', 'tower', 'gate', 'keg']); let y;
+      if (kind === 'hut') { const m = pick(['wood', 'wood', 'stone']); y = hut(o, x, base, m); F(o, pick(['goblin', 'imp']), x, base + 0.45); if (R() < 0.6) { y = hut(o, x, y); F(o, pick(['goblin', 'goblin', 'mossback']), x, y + 0.62); } if (R() < 0.35) { sign(o, x, y); goals.push('sign'); } }
+      else if (kind === 'tower') { const m = pick(['stone', 'ice', 'moss', 'stone']); y = blocks(o, x, base, 2 + Math.floor(R() * 2), m); F(o, 'goblin', x, y + 0.45); if (m === 'ice') goals.push('ice'); if (m === 'moss') goals.push('moss'); }
+      else if (kind === 'gate') { P(o, 'tall', x - 1.2, base + 1.5); P(o, 'tall', x + 1.2, base + 1.5); P(o, 'long', x, base + 3.18); F(o, R() < 0.5 ? 'troll' : 'mossback', x, base + (R() < 0.5 ? 0.95 : 0.62)); if (R() < 0.5) F(o, 'goblin', x, base + 3.81); }
+      else { keg(o, x - 0.5, base); P(o, 'bale', x + 0.8, base + 0.4, 'hay'); F(o, 'imp', x + 0.8, base + 1.2); goals.push('kegs'); }
+      x += 3.4 + R() * 0.6;
+    }
+    const pool = ['bristle', 'cobble', 'puff', 'wick', 'thistle']; const heroes = []; for (let i = 0; i < 4 + (n > 3 ? 1 : 0); i++) heroes.push(pick(pool));
+    const k = pick(goals); const goal = k === 'spare' ? { k, n: 1 } : { k };
+    return fin(o, 'Daily Bridge', heroes, { area, goal, wind: R() < 0.4 ? Math.round((R() - 0.5) * 30) / 10 : 0, riverFrom: onRafts ? 9 : undefined, daily: true });
+  };
   return out;
 })();
 const AREAS = [
   { name: 'MILLRACE', sky: ['#f3c98d', '#e7a07a', '#b97a9a'], hill: '#9c7aa0', near: '#7f8f4e', leaf: '#d9772f' },
   { name: 'WEIR CROSSING', sky: ['#f0d6a0', '#d99a83', '#8f7cab'], hill: '#7f78a8', near: '#6f8a58', leaf: '#c8582c' },
   { name: 'TOLLMAW\'S GATE', sky: ['#e9a66f', '#b8607a', '#4e4377'], hill: '#5d5584', near: '#5b6a4a', leaf: '#a6402e' },
+  { name: 'MOONLIT FERRY', sky: ['#5a6aa8', '#3c3f7a', '#1f2048'], hill: '#3d4270', near: '#3e4f45', leaf: '#8a6a9a' },
 ];
-if (typeof module !== 'undefined') module.exports = { LEVELS, AREAS };
+// the third star on each bridge
+const GOALS = {
+  spare: (g) => 'FINISH WITH ' + g.n + ' HERO' + (g.n > 1 ? 'ES' : '') + ' TO SPARE', sign: () => 'BREAK THE TOLL SIGN', kegs: () => 'BREAK EVERY KEG',
+  washed: (g) => 'WASH ' + (g.n > 1 ? g.n + ' FOES' : 'A FOE') + ' DOWN THE RIVER', rope: () => 'SNAP THE ROPE BRIDGE', moss: () => 'CRACK THE MOSSY WALL', ice: () => 'SHATTER ALL THE ICE',
+};
+function goalMet(g, S) {
+  const st = S.stat; if (!g) return false;
+  if (g.k === 'spare') return S.queue.length >= g.n; if (g.k === 'sign') return st.sign >= st.signTotal && st.signTotal > 0; if (g.k === 'kegs') return st.kegs >= st.kegsTotal;
+  if (g.k === 'washed') return st.washed >= g.n; if (g.k === 'ice') return st.ice >= st.iceTotal;
+  if (g.k === 'rope') return S.ropeSnapped || false; if (g.k === 'moss') return (S.mossBroken || 0) > 0; return false;
+}
+if (typeof module !== 'undefined') module.exports = { LEVELS, AREAS, GOALS, goalMet };
