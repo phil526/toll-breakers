@@ -35,8 +35,16 @@ function eye(c, x, y, s, look, mood) {
 const HERO_COL = { bristle: '#8a5a33', cobble: '#9a9aa2', puff: '#f4eee6', wick: '#f06a22' };
 function drawHero(c, type, r, t, opts) {
   opts = opts || {}; const lw = Math.max(1.2, r * 0.11);
-  const sp = (opts.fly && SPR['hero_' + type + '_fly']) || SPR['hero_' + type];
-  if (sp) { const big = Math.max(sp.width, sp.height); const k = (opts.fly ? (type === 'wick' ? 3.6 : 2.45) : 2.6) * r / (type === 'wick' && opts.fly ? sp.width : big); const w = sp.width * k, h = sp.height * k;
+  // painted frames: idle bounce on the bank, flap cycle in flight (Thistle), a curled-up ball once it has hit something
+  const fr = (name, n, fps) => SPR['hero_' + type + '_' + name + '_' + (Math.floor(t * fps) % n)];
+  const base = (opts.fly && SPR['hero_' + type + '_fly']) || SPR['hero_' + type];
+  let sp = base;
+  if (opts.fly && opts.mood === 'dizzy' && SPR['hero_' + type + '_ball']) sp = SPR['hero_' + type + '_ball'];
+  else if (opts.mood === 'dizzy' && SPR['hero_' + type + '_dizzy'] && (!opts.fly || type !== 'wick')) sp = SPR['hero_' + type + '_dizzy'];
+  else if (opts.fly && SPR['hero_' + type + '_flap_0']) sp = fr('flap', 4, 10) || base;
+  else if (!opts.fly && opts.cheer && SPR['hero_' + type + '_cheer']) sp = SPR['hero_' + type + '_cheer'];
+  else if (!opts.fly && opts.idle && SPR['hero_' + type + '_idle_0']) sp = fr('idle', 4, 6) || base;
+  if (sp) { const ref = (sp !== base && !(opts.fly && type === 'wick') && SPR['hero_' + type + '_idle_0']) || base; const big = Math.max(ref.width, ref.height); const k = (opts.fly ? (type === 'wick' ? 3.6 : 2.45) : 2.6) * r / (type === 'wick' && opts.fly ? base.width : big); const w = sp.width * k, h = sp.height * k;
     if (opts.fly && type === 'wick') c.drawImage(sp, -w * 0.78, -h / 2, w, h); else c.drawImage(sp, -w / 2, opts.fly ? -h / 2 : r - h, w, h); return; }
   const col = HERO_COL[type];
   if (type === 'bristle') {
@@ -70,8 +78,9 @@ const FOE_COL = { goblin: '#e88a35', imp: '#8fae3e', mossback: '#d9893c', troll:
 function drawFoe(c, type, r, t, u) {
   const lw = Math.max(1.2, r * (type === 'troll' || type === 'tollmaw' ? 0.06 : 0.1));
   const hurt = u && u.hp < u.max * 0.5; const mood = u && u.dizzy > 0 ? 'dizzy' : (hurt ? 'dizzy' : 'cross'); const look = -1;
-  const sp = (hurt && SPR['foe_' + type + '_dizzy']) || SPR['foe_' + type];
-  if (sp) { const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 3.3 }[type] || 2.6; const k = wk * r / sp.width; const w = sp.width * k, h = sp.height * k; const sq = 1 + Math.sin(t * 3 + r * 5) * 0.025;
+  const mo = u && u.mood; const base = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; // the newer pose sheets share one scale, so their neutral pose stands in for the cast-sheet sprite
+  const sp = (mo === 'ko' && (SPR['foe_' + type + '_ko'] || SPR['foe_' + type + '_dizzy'])) || (mo === 'scared' && SPR['foe_' + type + '_scared']) || (mo === 'angry' && SPR['foe_' + type + '_angry']) || (u && u.crowned && SPR.foe_tollmaw_crown) || (hurt && SPR['foe_' + type + '_dizzy']) || base;
+  if (sp) { const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85 }[type] || 2.6; const ref = (sp !== base && SPR['foe_' + type + '_n']) || base || sp; const k = wk * r / ref.width * (sp.kscale || 1); const w = sp.width * k, h = sp.height * k; const sq = 1 + Math.sin(t * 3 + r * 5) * 0.025;
     c.save(); c.translate(0, r); c.scale(1 / sq, sq); c.drawImage(sp, -w / 2, -h * 1.0 + r * 0.12, w, h); c.restore();
     if (hurt) { c.fillStyle = '#f5c542'; for (let i = 0; i < 3; i++) { const a = t * 4 + i * 2.1; star(c, Math.cos(a) * r * 0.7, -r * 0.95 + Math.sin(a) * r * 0.2, r * 0.16, '#f5c542', 1); } }
     return; }
@@ -126,14 +135,22 @@ function drawFoe(c, type, r, t, u) {
   c.restore();
 }
 // ---------- fort pieces (size in pixels: hw, hh) ----------
-const MAT_COL = { wood: '#b8763d', stone: '#a9a6b0', reed: '#a9a64a', keg: '#a0452e' };
+const MAT_COL = { wood: '#b8763d', stone: '#a9a6b0', reed: '#a9a64a', keg: '#a0452e', ice: '#cfe9f5', moss: '#8f9a6a', hay: '#e3c25a', rope: '#b89a6a', sign: '#c8955a' };
 function drawPiece(c, u, hw, hh, t) {
   const dmg = 1 - u.hp / u.max; const lw = Math.max(1, Math.min(hw, hh) * 0.16, 1.2);
+  if (u.m === 'rope' && SPR.pc_rope) { const im = SPR.pc_rope, w = hw * 2.2, h = w * im.height / im.width * 0.75; c.drawImage(im, -w / 2, -h * 0.4, w, h); return; }
+  if (u.m === 'sign' && SPR.sign) { const im = SPR.sign; c.drawImage(im, -hw * 1.1, -hh * 1.15, hw * 2.2, hh * 2.3); return; }
+  const mk = u.m === 'ice' ? (hw > hh * 1.8 || hh > hw * 1.8 ? 'pc_ice' : 'pc_iceblock') : u.m === 'moss' ? 'pc_moss' : u.m === 'hay' ? 'pc_hay' : null;
+  if (mk && SPR[mk]) { const im = SPR[mk]; c.save(); if (mk === 'pc_ice' && hh > hw) c.rotate(Math.PI / 2); const W = hh > hw && mk === 'pc_ice' ? hh : hw, H = hh > hw && mk === 'pc_ice' ? hw : hh;
+    if (mk === 'pc_ice') drawSliced(c, im, -W * 1.04, -H * 1.3, W * 2.08, H * 2.6); else c.drawImage(im, -W * 1.08, -H * 1.12, W * 2.16, H * 2.24);
+    if (dmg > 0.33) { c.globalAlpha = Math.min(0.5, dmg * 0.5); c.strokeStyle = INK; c.lineWidth = lw * 0.6; const R2 = rng(u.id * 13 + 1); c.beginPath(); let x = (R2() - 0.5) * W, y = -H; c.moveTo(x, y); for (let i = 0; i < 4; i++) { x += (R2() - 0.5) * W * 0.6; y += H * 0.5; c.lineTo(x, y); } c.stroke(); c.globalAlpha = 1; }
+    if (u.fire) { c.globalAlpha = Math.min(0.55, u.fire * 0.25); c.fillStyle = '#2a1018'; c.fillRect(-W, -H, W * 2, H * 2); c.globalAlpha = 1; }
+    c.restore(); return; }
   const key = 'pc_' + u.s + (dmg > 0.66 ? '_3' : dmg > 0.33 ? '_2' : '');
   const sp = SPR[key] || SPR['pc_' + u.s];
   if (sp) { drawSliced(c, sp, -hw * 1.04, -hh * 1.1, hw * 2.08, hh * 2.2); if (u.fire) { c.globalAlpha = Math.min(0.55, u.fire * 0.25); c.fillStyle = '#2a1018'; c.fillRect(-hw, -hh, hw * 2, hh * 2); c.globalAlpha = 1; } }
   else {
-    const col = MAT_COL[u.m];
+    const col = MAT_COL[u.m] || '#b8763d';
     c.beginPath(); c.rect(-hw, -hh, hw * 2, hh * 2); c.fillStyle = col; c.fill();
     c.fillStyle = SHADOW(col); c.fillRect(-hw, hh - Math.min(hh * 0.5, hh * 2 * 0.28), hw * 2, Math.min(hh * 0.5, hh * 2 * 0.28)); c.fillRect(hw - Math.min(hw * 0.5, hw * 2 * 0.18), -hh, Math.min(hw * 0.5, hw * 2 * 0.18), hh * 2);
     const R = rng(u.id * 7 + 3);

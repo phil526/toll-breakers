@@ -15,7 +15,7 @@ LEVELS.forEach((lv, i) => {
   const standLost = p0 - S0.pieces.length, foeLost = f0 - SIM.foesLeft(S0);
   // 2. greedy bot
   const shots = []; let S = SIM.create(lv);
-  for (let n = 0; n < lv.heroes.length && SIM.foesLeft(S); n++) {
+  for (let n = 0; S.queue.length && SIM.foesLeft(S) && n < 12; n++) {
     let best = null;
     for (const a of ANG) for (const p of PULL) for (const pw of POW) {
       const T = replay(lv, shots.concat([[a, p, pw]]));
@@ -24,7 +24,7 @@ LEVELS.forEach((lv, i) => {
     }
     shots.push(best.s); S = replay(lv, shots);
   }
-  const left = SIM.foesLeft(S); const spare = lv.heroes.length - shots.length;
+  const left = SIM.foesLeft(S); const spare = S.queue.length;
   const stars = left ? 0 : spare >= 2 ? 3 : spare === 1 ? 2 : 1;
   SOL[i] = { shots, left, stars };
   console.log(`${i} ${lv.name.padEnd(26)} pieces ${p0} foes ${f0} | stand: lost ${standLost} pieces ${foeLost} foes | bot: ${left ? 'FAIL ' + left + ' left' : 'CLEAR'} in ${shots.length}/${lv.heroes.length} shots, ${stars} stars, score ${S.score} | ${JSON.stringify(shots)}`);
