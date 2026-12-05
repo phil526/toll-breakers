@@ -80,7 +80,8 @@ function mapPreview(u, pts) {
     ctx.restore(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(ix, iy, iw, ih); }
   text(lv.name.toUpperCase(), x + cw / 2, iy + ih + 16 * u, 12 * u, INK, 'center', '800', cw - 14 * u);
   const st = SAVE.stars[i] || 0; for (let s2 = 0; s2 < 3; s2++) star(ctx, x + cw / 2 + (s2 - 1) * 18 * u, iy + ih + 34 * u, 7 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
-  text(SAVE.best[i] ? 'BEST ' + SAVE.best[i].toLocaleString('en-GB') : (lv.foes || []).length + ' FOES TO SHIFT', x + cw / 2, iy + ih + 50 * u, 10 * u, '#7a3b3b', 'center', '800', cw - 14 * u);
+  text((SAVE.best[i] ? 'BEST ' + SAVE.best[i].toLocaleString('en-GB') : (lv.foes || []).length + ' FOES TO SHIFT') + (lv.par ? '   PAR ' + lv.par + (SAVE.par[i] ? ' ✓' : '') : ''), x + cw / 2, iy + ih + 50 * u, 10 * u, '#7a3b3b', 'center', '800', cw - 14 * u);
+  if (isRetaken(i)) outlinedText('RETAKEN! x2 ACORNS', x + cw / 2, iy + ih - 10 * u, 10 * u, '#ffb59a');
   ctx.restore();
 }
 // 8: unlock moments: the bridge you just beat snaps its sign with a puff of dust, a gold road paints itself to the next bridge, a star gate swings open
