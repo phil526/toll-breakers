@@ -1,0 +1,15 @@
+// v3 checks: weekly forts (every twist) and gauntlet forts stand and a greedy bot can clear them; upgrades, chests, rebuilds work.
+const SIM = require('../src/sim.js'); const { LEVELS, jobMet } = require('../src/levels.js');
+const ANG = []; for (let a = 8; a <= 72; a += 8) ANG.push(a); const PULL = [0.85, 1.0].map((k) => k * SIM.SLING.maxPull); const POW = [null, 0.6, 1.0];
+function stands(lv) { const S = SIM.create(lv); const p0 = S.pieces.length, f0 = S.foes.length; for (let k = 0; k < 240; k++) SIM.step(S); return S.pieces.length === p0 && SIM.foesLeft(S) === f0; }
+function bot(lv, up) { const shots = []; let S = SIM.create(lv, { up }); const re = (sh) => { const T = SIM.create(lv, { up }); sh.forEach((s) => SIM.runShot(T, s[0], s[1], s[2])); return T; };
+  for (let n = 0; S.queue.length && SIM.foesLeft(S) && n < 10; n++) { let best = null; for (const a of ANG) for (const p of PULL) for (const pw of POW) { const T = re(shots.concat([[a, p, pw]])); const v = -SIM.foesLeft(T) * 100000 + T.score; if (!best || v > best.v) best = { v, s: [a, p, pw] }; } shots.push(best.s); S = re(shots); }
+  return S; }
+const only = process.argv[2];
+if (!only || only === 'weekly') for (let w = 0; w < 5; w++) { let lv = null, t = 0; for (; t < 14; t++) { const c = LEVELS.weekly(202650 + w + t * 53); if (stands(c)) { lv = c; break; } } if (!lv) { console.log('weekly', w, 'NEVER STANDS'); continue; } const S = bot(lv); console.log('weekly', lv.twist.padEnd(9), 'reroll', t, 'foes', lv.foes.length, 'heroes', lv.heroes.length, '| bot', SIM.foesLeft(S) ? 'FAIL ' + SIM.foesLeft(S) + ' left' : 'CLEAR', 'used', S.used, 'combo', S.maxCombo, 'chest', S.stat.chest || 0); }
+if (!only || only === 'gauntlet') { let heroes = ['bristle', 'cobble', 'puff', 'wick', 'bristle']; for (let k = 0; k < 8; k++) { let lv = null, t = 0; for (; t < 14; t++) { const c = LEVELS.gauntlet(4242 + t * 911, k, heroes.slice()); if (stands(c)) { lv = c; break; } } if (!lv) { console.log('fort', k, 'NEVER STANDS'); break; } const S = bot(lv); const left = SIM.foesLeft(S); console.log('fort', k + 1, 'reroll', t, 'foes', lv.foes.length, 'heroes in', heroes.length, '| bot', left ? 'FAIL ' + left + ' left' : 'CLEAR', 'spare', S.queue.length); if (left) break; heroes = S.queue.slice(); heroes.push('cobble', 'puff'); if ((k + 1) % 3 === 0) heroes.push('bristle'); } }
+if (!only || only === 'parts') {
+  // upgrades: every hero's power with gold upgrades still runs; rebuild puts a piece back
+  const lv = LEVELS[2]; ['bristle', 'cobble', 'puff', 'wick', 'thistle'].forEach((h) => { const L2 = Object.assign({}, lv, { heroes: [h, h] }); const a = SIM.create(L2); SIM.runShot(a, 36, 1.82, 0.6); const b = SIM.create(L2, { up: { [h]: 3 } }); SIM.runShot(b, 36, 1.82, 0.6); console.log('upgrade', h.padEnd(8), 'score lv0', a.score, 'gold', b.score, 'foes left', SIM.foesLeft(a), '->', SIM.foesLeft(b)); });
+  const S = SIM.create(LEVELS[1]); SIM.runShot(S, 20, 2.21, 1); const lost = S.lost.length; let n = 0; while (SIM.rebuildOne(S)) n++; console.log('rebuild: lost', lost, 'patched', n, 'events', S.events.filter((e) => e.e === 'rebuild').length);
+}
