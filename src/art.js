@@ -33,6 +33,7 @@ function eye(c, x, y, s, look, mood) {
 
 // ---------- actors (drawn in a unit box: radius r in pixels, centre 0,0) ----------
 const HERO_COL = { bristle: '#8a5a33', cobble: '#9a9aa2', puff: '#f4eee6', wick: '#f06a22' };
+const HAT_DX = { bristle: 0.1, cobble: 0, puff: 0, wick: -0.05, thistle: 0 }, HAT_DY = { bristle: 0.16, cobble: 0.02, puff: 0.12, wick: 0.22, thistle: 0.1 };
 function drawHero(c, type, r, t, opts) {
   opts = opts || {}; const lw = Math.max(1.2, r * 0.11);
   // painted frames: idle bounce on the bank, flap cycle in flight (Thistle), a curled-up ball once it has hit something
@@ -45,7 +46,10 @@ function drawHero(c, type, r, t, opts) {
   else if (!opts.fly && opts.cheer && SPR['hero_' + type + '_cheer']) sp = SPR['hero_' + type + '_cheer'];
   else if (!opts.fly && opts.idle && SPR['hero_' + type + '_idle_0']) sp = fr('idle', 4, 6) || base;
   if (sp) { const ref = (sp !== base && !(opts.fly && type === 'wick') && SPR['hero_' + type + '_idle_0']) || base; const big = Math.max(ref.width, ref.height); const k = (opts.fly ? (type === 'wick' ? 3.6 : 2.45) : 2.6) * r / (type === 'wick' && opts.fly ? base.width : big); const w = sp.width * k, h = sp.height * k;
-    if (opts.fly && type === 'wick') c.drawImage(sp, -w * 0.78, -h / 2, w, h); else c.drawImage(sp, -w / 2, opts.fly ? -h / 2 : r - h, w, h); return; }
+    if (opts.fly && type === 'wick') c.drawImage(sp, -w * 0.78, -h / 2, w, h); else c.drawImage(sp, -w / 2, opts.fly ? -h / 2 : r - h, w, h);
+    const hat = opts.hat !== undefined ? opts.hat : (typeof HAT_ON !== 'undefined' ? HAT_ON : null); const hs = hat && SPR['hat_' + hat];
+    if (hs && !(opts.fly && opts.mood === 'dizzy')) { const top = opts.fly ? (type === 'wick' ? -h * 0.42 : -h / 2) : r - h; const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; const hx = (HAT_DX[type] || 0) * r; c.drawImage(hs, hx - hw2 / 2, top + h * (HAT_DY[type] || 0.12) - hh2 * 0.72, hw2, hh2); }
+    return; }
   const col = HERO_COL[type];
   if (type === 'bristle') {
     c.beginPath(); const n = 18; for (let i = 0; i <= n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2; const rr = i % 2 ? r * 0.92 : r * 1.22; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
@@ -135,10 +139,11 @@ function drawFoe(c, type, r, t, u) {
   c.restore();
 }
 // ---------- fort pieces (size in pixels: hw, hh) ----------
-const MAT_COL = { wood: '#b8763d', stone: '#a9a6b0', reed: '#a9a64a', keg: '#a0452e', ice: '#cfe9f5', moss: '#8f9a6a', hay: '#e3c25a', rope: '#b89a6a', sign: '#c8955a' };
+const MAT_COL = { chest: '#a0612e', wood: '#b8763d', stone: '#a9a6b0', reed: '#a9a64a', keg: '#a0452e', ice: '#cfe9f5', moss: '#8f9a6a', hay: '#e3c25a', rope: '#b89a6a', sign: '#c8955a' };
 function drawPiece(c, u, hw, hh, t) {
   const dmg = 1 - u.hp / u.max; const lw = Math.max(1, Math.min(hw, hh) * 0.16, 1.2);
   if (u.m === 'rope' && SPR.pc_rope) { const im = SPR.pc_rope, w = hw * 2.2, h = w * im.height / im.width * 0.75; c.drawImage(im, -w / 2, -h * 0.4, w, h); return; }
+  if (u.m === 'chest' && SPR.chest) { const im = SPR.chest, w = hw * 2.25, h = w * im.height / im.width; c.drawImage(im, -w / 2, hh * 1.05 - h, w, h); if (u.fire) { c.globalAlpha = Math.min(0.5, u.fire * 0.25); c.fillStyle = '#2a1018'; c.fillRect(-hw, -hh, hw * 2, hh * 2); c.globalAlpha = 1; } return; }
   if (u.m === 'sign' && SPR.sign) { const im = SPR.sign; c.drawImage(im, -hw * 1.1, -hh * 1.15, hw * 2.2, hh * 2.3); return; }
   const mk = u.m === 'ice' ? (hw > hh * 1.8 || hh > hw * 1.8 ? 'pc_ice' : 'pc_iceblock') : u.m === 'moss' ? 'pc_moss' : u.m === 'hay' ? 'pc_hay' : null;
   if (mk && SPR[mk]) { const im = SPR[mk]; c.save(); if (mk === 'pc_ice' && hh > hw) c.rotate(Math.PI / 2); const W = hh > hw && mk === 'pc_ice' ? hh : hw, H = hh > hw && mk === 'pc_ice' ? hw : hh;

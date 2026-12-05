@@ -20,7 +20,17 @@ const LEVELS = (function () {
   function sign(o, x, y) { P(o, 'sign', x, y + 0.42, 'sign'); return y + 0.84; }
   function raft(o, x, w, extra) { o.rafts = o.rafts || []; o.rafts.push(Object.assign({ x, y: -0.12, w, h: 0.5 }, extra || {})); return 0.13; }
   function rope(o, x1, y1, x2, y2) { o.ropes = o.ropes || []; o.ropes.push({ x1, y1, x2, y2 }); }
-  function fin(o, name, heroes, extra) { let r = 0; o.pieces.forEach((p) => r = Math.max(r, p.x)); o.foes.forEach((f) => r = Math.max(r, f.x)); (o.rafts || []).forEach((q) => r = Math.max(r, q.x + q.w / 2 - 2)); o.right = r + 3; o.left = -7; o.name = name; o.heroes = heroes; Object.assign(o, extra || {}); return o; }
+  // every bridge hides one toll chest: on the highest flat top with room for it
+  const HS = { plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5], block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75], keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28] };
+  function placeChest(o) {
+    const flat = o.pieces.filter((p) => ['plank', 'long', 'slab', 'block'].includes(p.s) && p.m !== 'ice' && !p.a).sort((a, b) => (b.y + HS[b.s][1]) - (a.y + HS[a.s][1]));
+    for (const p of flat) { const top = p.y + HS[p.s][1]; const hw = HS[p.s][0];
+      for (const off of [0.55, -0.55, 0.9, -0.9, 0]) { if (Math.abs(off) + 0.3 > hw) continue; const cx = p.x + off, cy = top + 0.29;
+        const hitP = o.pieces.some((q) => q !== p && Math.abs(q.x - cx) < HS[q.s][0] + 0.4 && Math.abs(q.y - cy) < HS[q.s][1] + 0.3);
+        const hitF = o.foes.some((f) => Math.hypot(f.x - cx, f.y - cy) < 0.45 + (f.t === 'tollmaw' ? 1.45 : f.t === 'troll' ? 0.95 : f.t === 'mossback' ? 0.62 : 0.42) || (Math.abs(f.x - cx) < 1.6 && f.y > cy && f.y < cy + 2.2));
+        if (!hitP && !hitF) { o.pieces.push({ s: 'chest', x: +cx.toFixed(3), y: +cy.toFixed(3), m: 'chest', a: 0 }); return; } } }
+  }
+  function fin(o, name, heroes, extra) { if (!o.noChest && !o.pieces.some((p) => p.m === 'chest')) placeChest(o); let r = 0; o.pieces.forEach((p) => r = Math.max(r, p.x)); o.foes.forEach((f) => r = Math.max(r, f.x)); (o.rafts || []).forEach((q) => r = Math.max(r, q.x + q.w / 2 - 2)); o.right = r + 3; o.left = -7; o.name = name; o.heroes = heroes; Object.assign(o, extra || {}); return o; }
 
   const out = [];
   // ---------- MILLRACE BRIDGE ----------
@@ -87,7 +97,7 @@ const LEVELS = (function () {
     P(o, 'slab', 34.4, d + 3.25, 'stone'); P(o, 'slab', 36.4, d + 3.25, 'stone');
     F(o, 'mossback', 34.4, d + 0.62); F(o, 'mossback', 36.4, d + 0.62);
     F(o, 'tollmaw', 35.4, d + 3.5 + 1.45);
-    keg(o, 39.6, d); y = hut(o, 41.6, d, 'stone'); F(o, 'troll', 41.6, y + 0.95);
+    keg(o, 39.6, d); y = hut(o, 41.6, d, 'stone'); F(o, 'troll', 41.6, y + 0.95); P(o, 'chest', 43.7, d + 0.29, 'chest');
     // what his lads put back up when he is knocked down (phase 2, then phase 3)
     const re1 = L(); [33.4, 37.4].forEach((x) => P(re1, 'pillar', x, d + 0.75, 'stone')); P(re1, 'slab', 34.4, d + 1.75, 'stone'); P(re1, 'slab', 36.4, d + 1.75, 'stone'); keg(re1, 31.6, d); P(re1, 'bale', 39.4, d + 0.4, 'hay');
     const re2 = L(); [33.4, 37.4].forEach((x) => P(re2, 'post', x, d + 0.95)); P(re2, 'long', 35.4, d + 2.08); P(re2, 'bale', 31.8, d + 0.4, 'hay'); keg(re2, 39.4, d);
@@ -97,7 +107,7 @@ const LEVELS = (function () {
   // ---------- THE MOONLIT FERRY (forts on bobbing rafts) ----------
   { const o = L(); // 4-1: the ferry landing
     let t = raft(o, 24, 5.4); let y = hut(o, 23.4, t); F(o, 'goblin', 23.4, t + 0.45); F(o, 'goblin', 23.4, y + 0.45); keg(o, 25.6, t);
-    t = raft(o, 31, 4.6, { ph: 1.7 }); y = hut(o, 31, t, 'stone'); F(o, 'imp', 31, t + 0.4); sign(o, 31, y); 
+    t = raft(o, 31, 4.6, { ph: 1.7 }); y = hut(o, 31, t, 'stone'); F(o, 'imp', 31, t + 0.4); sign(o, 31, y); P(o, 'chest', 32.75, t + 0.29, 'chest');
     out.push(fin(o, 'Ferry Landing', ['bristle', 'thistle', 'cobble', 'bristle'], { area: 3, riverFrom: 9, goal: { k: 'washed', n: 2 }, tip: 'THE FORTS FLOAT. KNOCK THEM OFF THE RAFTS INTO THE RIVER' })); }
   { const o = L(); // 4-2: lantern rafts, ice and a crosswind
     let t = raft(o, 23.5, 4.4); let y = hut(o, 23.5, t, 'wood', 'plank'); P(o, 'plank', 23.5, y + 0.17, 'ice'); F(o, 'goblin', 23.5, t + 0.45); F(o, 'imp', 23.5, y + 0.74);
@@ -127,8 +137,54 @@ const LEVELS = (function () {
     const k = pick(goals); const goal = k === 'spare' ? { k, n: 1 } : { k };
     return fin(o, 'Daily Bridge', heroes, { area, goal, wind: R() < 0.4 ? Math.round((R() - 0.5) * 30) / 10 : 0, riverFrom: onRafts ? 9 : undefined, daily: true });
   };
+  // three side jobs on every bridge (finish all three to win that bridge's painted card)
+  const JOBS = [
+    [{ k: 'chest' }, { k: 'first' }, { k: 'shots', n: 1 }],
+    [{ k: 'chest' }, { k: 'combo', n: 2 }, { k: 'shots', n: 2 }],
+    [{ k: 'chest' }, { k: 'burn', n: 3 }, { k: 'combo', n: 3 }],
+    [{ k: 'chest' }, { k: 'shots', n: 2 }, { k: 'combo', n: 2 }],
+    [{ k: 'chest' }, { k: 'combo', n: 3 }, { k: 'burn', n: 2 }],
+    [{ k: 'chest' }, { k: 'shots', n: 3 }, { k: 'first' }],
+    [{ k: 'chest' }, { k: 'combo', n: 2 }, { k: 'shots', n: 4 }],
+    [{ k: 'chest' }, { k: 'combo', n: 3 }, { k: 'burn', n: 4 }],
+    [{ k: 'chest' }, { k: 'shots', n: 6 }, { k: 'combo', n: 2 }],
+    [{ k: 'chest' }, { k: 'washed', n: 3 }, { k: 'shots', n: 2 }],
+    [{ k: 'chest' }, { k: 'combo', n: 2 }, { k: 'shots', n: 3 }],
+    [{ k: 'chest' }, { k: 'shots', n: 3 }, { k: 'first' }],
+  ];
+  out.forEach((lv, i) => { lv.jobs = JOBS[i]; });
+  // forts built from a seed: the weekly Tollmaw challenge and the gauntlet use the same builder as the daily bridge
+  out.build = function (seed, opt) {
+    let st = seed >>> 0 || 1; const R = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; }; const pick = (a) => a[Math.floor(R() * a.length)];
+    const o = L(); const area = opt.area != null ? opt.area : Math.floor(R() * 3); const onRafts = area === 3; const deckH = onRafts ? 0 : 1.2 + Math.round(R() * 3) * 0.2;
+    let x = 24 + R() * 2; const n = opt.n; const big = opt.big || 0;
+    if (!onRafts) deck(o, x + (n + (opt.tollmaw ? 1 : 0)) * 3.6 / 2 + 1, (n + (opt.tollmaw ? 1.4 : 0)) * 3.6 + 6, deckH);
+    for (let i = 0; i < n; i++) {
+      const base = onRafts ? raft(o, x, 4.2, { ph: R() * 6 }) : deckH; const kind = pick(['hut', 'hut', 'tower', 'gate', 'keg']); let y;
+      const foe = (a) => R() < big ? pick(['mossback', 'mossback', 'troll']) : a;
+      if (kind === 'hut') { const m = pick(['wood', 'wood', 'stone']); y = hut(o, x, base, m); const f1 = foe(pick(['goblin', 'imp'])); F(o, f1 === 'troll' ? 'mossback' : f1, x, base + (f1 === 'goblin' ? 0.45 : f1 === 'imp' ? 0.4 : 0.62)); if (R() < 0.6) { y = hut(o, x, y); const f2 = pick(['goblin', 'goblin', 'mossback']); F(o, f2, x, y + (f2 === 'goblin' ? 0.45 : 0.62)); } }
+      else if (kind === 'tower') { const m = pick(['stone', 'ice', 'moss', 'stone']); y = blocks(o, x, base, 2 + Math.floor(R() * 2), m); F(o, 'goblin', x, y + 0.45); }
+      else if (kind === 'gate') { P(o, 'tall', x - 1.2, base + 1.5); P(o, 'tall', x + 1.2, base + 1.5); P(o, 'long', x, base + 3.18); const t = R() < 0.4 + big ? 'troll' : 'mossback'; F(o, t, x, base + (t === 'troll' ? 0.95 : 0.62)); if (R() < 0.5) F(o, 'goblin', x, base + 3.81); }
+      else { keg(o, x - 0.5, base); P(o, 'bale', x + 0.8, base + 0.4, 'hay'); F(o, 'imp', x + 0.8, base + 1.2); }
+      x += 3.4 + R() * 0.6;
+    }
+    if (opt.tollmaw) { const base = onRafts ? raft(o, x + 0.8, 5.2, { ph: R() * 6, amp: 0.06 }) : deckH; x += 0.8; P(o, 'tall', x - 1.75, base + 1.5, 'stone'); P(o, 'tall', x + 1.75, base + 1.5, 'stone'); P(o, 'long', x, base + 3.18, 'stone'); F(o, 'tollmaw', x, base + 1.46); }
+    if (opt.twist === 'ice') o.pieces.forEach((p) => { if (p.m === 'wood') p.m = 'ice'; });
+    let heroes = opt.heroes;
+    if (!heroes) { const pool = opt.twist === 'nocobble' ? ['bristle', 'puff', 'wick', 'thistle'] : ['bristle', 'cobble', 'puff', 'wick', 'thistle']; heroes = []; for (let i = 0; i < (opt.nHeroes || 4 + (n > 3 ? 1 : 0)); i++) heroes.push(pick(pool)); }
+    const wind = opt.twist === 'gale' ? (R() < 0.5 ? -1 : 1) * 2.4 : (opt.windOK && R() < 0.4 ? Math.round((R() - 0.5) * 30) / 10 : 0);
+    return fin(o, opt.name, heroes, { area, goal: opt.goal || { k: 'spare', n: 1 }, wind, riverFrom: onRafts ? 9 : undefined, daily: true, twist: opt.twist });
+  };
+  out.weekly = function (seed) { const tw = ['gale', 'ice', 'nocobble', 'rafts', 'big'][seed % 5]; return out.build(seed * 7919 + 13, { name: 'Tollmaw\'s Weekly Toll', n: 3, tollmaw: true, twist: tw, area: tw === 'rafts' ? 3 : 2, big: tw === 'big' ? 0.6 : 0.15, nHeroes: tw === 'nocobble' ? 7 : 6, windOK: true }); };
+  out.gauntlet = function (seed, k, heroes) { return out.build(seed + k * 7717, { name: 'Gauntlet Fort ' + (k + 1), n: Math.min(4, 2 + Math.floor(k / 3)), big: Math.min(0.5, k * 0.06), area: k % 4 === 3 ? 3 : k % 3, heroes, windOK: k > 2 }); };
   return out;
 })();
+const JOB_TEXT = { chest: () => 'OPEN THE TOLL CHEST', first: () => 'KNOCK OUT A FOE WITH YOUR FIRST FLING', combo: (j) => 'CHAIN A x' + j.n + ' COMBO', burn: (j) => 'BURN ' + j.n + ' PIECES', shots: (j) => 'WIN USING ' + j.n + (j.n > 1 ? ' HEROES' : ' HERO') + ' OR FEWER', washed: (j) => 'WASH ' + j.n + ' FOES DOWN THE RIVER' };
+function jobMet(j, S, won) {
+  if (j.k === 'chest') return (S.stat.chest || 0) > 0; if (!won) return false;
+  if (j.k === 'first') return (S.koShot[1] || 0) > 0; if (j.k === 'combo') return S.maxCombo >= j.n; if (j.k === 'burn') return S.stat.burned >= j.n;
+  if (j.k === 'shots') return S.used <= j.n; if (j.k === 'washed') return S.stat.washed >= j.n; return false;
+}
 const AREAS = [
   { name: 'MILLRACE', sky: ['#f3c98d', '#e7a07a', '#b97a9a'], hill: '#9c7aa0', near: '#7f8f4e', leaf: '#d9772f' },
   { name: 'WEIR CROSSING', sky: ['#f0d6a0', '#d99a83', '#8f7cab'], hill: '#7f78a8', near: '#6f8a58', leaf: '#c8582c' },
@@ -146,4 +202,4 @@ function goalMet(g, S) {
   if (g.k === 'washed') return st.washed >= g.n; if (g.k === 'ice') return st.ice >= st.iceTotal;
   if (g.k === 'rope') return S.ropeSnapped || false; if (g.k === 'moss') return (S.mossBroken || 0) > 0; return false;
 }
-if (typeof module !== 'undefined') module.exports = { LEVELS, AREAS, GOALS, goalMet };
+if (typeof module !== 'undefined') module.exports = { LEVELS, AREAS, GOALS, goalMet, JOB_TEXT, jobMet };
