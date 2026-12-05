@@ -61,6 +61,7 @@ SIM.MAT = {
   rope:   { density: 0.4, friction: 0.9, restitution: 0.02, hp: 16, score: 300, burns: true },
   sign:   { density: 0.5, friction: 0.7, restitution: 0.05, hp: 30, score: 2500, burns: true },
   chest:  { density: 0.8, friction: 0.8, restitution: 0.02, hp: 12, score: 1500, burns: true }, // toll chest: break, burn or sink it to open it
+  cage:   { density: 0.6, friction: 0.8, restitution: 0.02, hp: 14, score: 2000 },               // a caged friend: break it and they join the queue
 };
 // ---- foes ----
 SIM.FOE = {
@@ -92,7 +93,7 @@ SIM.up = function (S, type) { const l = (S.upg && S.upg[type]) || 0; return l; }
 SIM.SHAPE = {
   plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5],
   block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75],
-  keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28],
+  keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5],
 };
 SIM.WATER = -0.3; // river surface (only where a level has riverFrom: past that x there is no ground, just water)
 
@@ -103,7 +104,7 @@ SIM.create = function (level, opts) {
     bodies: [], foes: [], pieces: [], heroes: [], flying: [], events: [],
     score: 0, damageOn: false, queue: (level.heroes || []).slice(), used: 0,
     fires: [], kills: 0, rng: opts.seed || 1, abilityUsed: false, shotT: 0, state: 'aim',
-    seeds: [], rafts: [], acorns: 0, speedK: opts.speedK || 1, grace: 0, upg: opts.up || {}, combo: 0, maxCombo: 0, lastKO: -9, boon: {}, boonList: [], powers: 0, shotTypes: [], koShot: [], lost: [], rebuilt: 0,
+    seeds: [], rafts: [], acorns: 0, n: 0, later: [], mast: opts.mast || {}, speedK: opts.speedK || 1, grace: 0, upg: opts.up || {}, combo: 0, maxCombo: 0, lastKO: -9, boon: {}, boonList: [], powers: 0, shotTypes: [], koShot: [], lost: [], rebuilt: 0,
     stat: { kegs: 0, kegsTotal: 0, sign: 0, signTotal: 0, burned: 0, washed: 0, ice: 0, iceTotal: 0, crown: false },
   };
   const W = S.world;
@@ -127,6 +128,8 @@ SIM.create = function (level, opts) {
     S.bodies.push(b);
   });
   level.pieces.forEach((p) => { SIM.addPiece(S, p).getUserData().src = p; });
+  if (opts.cage) SIM.addPiece(S, opts.cage).getUserData().hold = opts.cage.hold || 'bristle'; // a caged friend (only in the game, so the level proof is unchanged)
+  S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'cage' && !u.hold) u.hold = (u.src && u.src.hold) || opts.hold || 'bristle'; });
   (level.foes || []).forEach((f) => SIM.addFoe(S, f));
   (level.ropes || []).forEach((r) => SIM.addRope(S, r));
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'chest') S.stat.chestTotal = (S.stat.chestTotal || 0) + 1; if (u.m === 'keg') S.stat.kegsTotal++; if (u.m === 'ice') S.stat.iceTotal++; if (u.m === 'sign') S.stat.signTotal++; });
@@ -144,9 +147,9 @@ SIM.create = function (level, opts) {
     if (ua && ub && (ua.kind === 'hero' || ub.kind === 'hero')) {
       const h = ua.kind === 'hero' ? ua : ub, o = ua.kind === 'hero' ? ub : ua;
       if (h.type === 'wick' && o.burns) o.fire = Math.max(o.fire || 0, 0.01); // Wick lights what it touches
-      if (!h.hitT) h.hitT = S.t;
+      if (!h.hitT) { h.hitT = S.t; const hb0 = ua.kind === 'hero' ? a : b; h.hitX = hb0.getPosition().x; if (o && (o.kind === 'ground' || o.kind === 'ledge' || o.kind === 'raft') && m > 1.5) h.bank = true; }
       if (h.burst && !h.bursted) { h.bursted = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'flare']); }
-      if (h.quake && !h.quaked && m > 2) { h.quaked = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'quake', h.quake[0], h.quake[1]]); }
+      if (h.quake && !h.quaked && m > 2) { h.quaked = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'quake', h.quake[0], h.quake[1]]); if (h.after) S.later.push([S.t + 0.55, q.x, q.y, h.quake[0] * 0.85, h.quake[1] * 0.8, 'quake']); }
     }
   });
   // settle the structure before damage counts
@@ -154,7 +157,7 @@ SIM.create = function (level, opts) {
   S.bodies.forEach((b) => { b.setLinearVelocity(V2(0, 0)); b.setAngularVelocity(0); });
   S.damageOn = true;
   S.foeCount = S.foes.length;
-  (opts.boons || []).forEach((id) => SIM.applyBoon(S, id, true));
+  (opts.boons || []).forEach((bid) => { const q = String(bid).split(':'); SIM.applyBoon(S, q[0], true, +q[1] || 1); });
   return S;
 };
 
@@ -200,10 +203,12 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     let k = m - 0.6;
     if (other && other.kind === 'hero') k *= (other.type === 'cobble' && u.m === 'stone') ? 1.8 : (other.type === 'bristle' && u.m === 'reed') ? 1.6 : 1.15;
     if (other && other.kind === 'hero' && other.type === 'bristle' && SIM.up(S, 'bristle') >= 1) k *= 1.25;
+    if (other && other.kind === 'hero' && (S.mast[other.type] || 0) >= 1) k *= (S.mast[other.type] >= 3 ? 1.25 : 1.15); // hero mastery
+    if (S.boon.collapse && u.kind === 'foe' && other && other.kind === 'piece') k *= 2;
     if (u.m === 'moss') k *= (other && other.kind === 'hero' && other.type === 'cobble') ? 12 : 0.3;
     if (u.m === 'ice' && other && other.kind === 'hero') k *= 1.3;
     if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp') ? 1.25 : 0.9;
-    if (S.boon.heavy && other && other.kind === 'hero') k *= 1.3; // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
+    if (S.boon.heavy && other && other.kind === 'hero') k *= 1.1 + 0.2 * Math.min(3, S.boon.heavy); // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
     u.hp -= k; if (u.kind === 'foe' && k > 1.5) u.ouchT = S.t;
     if (k > 1.5) S.events.push({ e: 'hit', x: pt ? pt.x : body.getPosition().x, y: pt ? pt.y : body.getPosition().y, m: u.m || 'foe', k, foe: u.kind === 'foe' ? u.t : null });
     if (u.hp <= 0) SIM.kill(S, body, u);
@@ -217,12 +222,13 @@ SIM.kill = function (S, body, u, how) {
   const p = body.getPosition();
   if (u.kind === 'foe') { // knock-outs close together chain into a combo: each one after the first is worth half again more
     S.combo = S.t - S.lastKO < 2 ? S.combo + 1 : 1; S.lastKO = S.t; S.maxCombo = Math.max(S.maxCombo, S.combo); S.koShot[S.used] = (S.koShot[S.used] || 0) + 1;
-    if (S.combo > 1) { const cb = Math.round(SIM.FOE[u.t].score * 0.5 * (S.combo - 1) * (S.boon.combo2 ? 2 : 1)); S.score += cb; S.events.push({ e: 'combo', n: S.combo, x: p.x, y: p.y, bonus: cb }); }
-    S.score += SIM.FOE[u.t].score; S.kills++; S.acorns += (u.t === 'troll' || u.t === 'tollmaw' ? 4 : 2) * (S.boon.acorns ? 2 : 1); S.events.push({ e: 'foe', x: p.x, y: p.y, t: u.t, r: u.r, how }); if (how === 'washed') S.stat.washed++; }
+    if (S.combo > 1) { const cb = Math.round(SIM.FOE[u.t].score * 0.5 * (S.combo - 1) * (1 + (S.boon.combo2 || 0))); S.score += cb; S.events.push({ e: 'combo', n: S.combo, x: p.x, y: p.y, bonus: cb }); if (S.boon.jackpot) { S.acorns += 3; S.events.push({ e: 'acorn', x: p.x, y: p.y + 0.5 }); } }
+    S.score += SIM.FOE[u.t].score; S.kills++; S.acorns += (u.t === 'troll' || u.t === 'tollmaw' ? 4 : 2) * (1 + (S.boon.acorns || 0)); S.events.push({ e: 'foe', x: p.x, y: p.y, t: u.t, r: u.r, how, sat: !!u.satchel, lob: !!u.lobber }); if (how === 'washed') S.stat.washed++; }
   else {
     if (how !== 'sink') { S.score += SIM.MAT[u.m].score; if (u.id % 3 === 0) { S.acorns++; S.events.push({ e: 'acorn', x: p.x, y: p.y }); } }
     if (u.src) S.lost.push(u.src);
     if (u.m === 'chest') { S.stat.chest = (S.stat.chest || 0) + 1; S.events.push({ e: 'chest', x: p.x, y: p.y }); }
+    if (u.m === 'cage') { S.stat.freed = (S.stat.freed || 0) + 1; S.queue.push(u.hold); S.events.push({ e: 'freed', x: p.x, y: p.y, hold: u.hold }); }
     if (u.m === 'keg') S.stat.kegs++; if (u.m === 'ice') S.stat.ice++; if (u.m === 'sign') S.stat.sign++; if (u.fire) S.stat.burned++; if (u.m === 'rope') S.ropeSnapped = true; if (u.m === 'moss') S.mossBroken = (S.mossBroken || 0) + 1;
     S.events.push({ e: 'break', x: p.x, y: p.y, m: u.m, s: u.s, hw: u.hw, hh: u.hh, a: body.getAngle(), how });
   }
@@ -266,7 +272,8 @@ SIM.blast = function (S, x, y, rad, force, why) {
     if (u.kind === 'foe' && (why === 'flare' || why === 'keg')) u.soot = 1;
     b.applyLinearImpulse(V2(dx / d * f * b.getMass() * 0.25, (dy / d * f + f * 0.3) * b.getMass() * 0.25), p, true);
     if ((why === 'keg' || why === 'seed' || why === 'quake' || why === 'flare' || why === 'shove') && !(u.t === 'tollmaw' && u.crowned) && S.t >= S.grace) { u.hp -= f * (why === 'seed' ? 0.75 : why === 'quake' ? 0.5 : why === 'flare' ? 0.4 : why === 'shove' ? 0.35 : 0.9) * (u.kind === 'foe' ? 1.5 : 1) * (u.m === 'moss' ? 0.3 : 1); if (u.hp <= 0) SIM.kill(S, b, u); }
-    if ((why === 'keg' || why === 'flare') && u.burns) u.fire = Math.max(u.fire, 0.01);
+    if ((why === 'keg' || why === 'flare' || (S.boon.inferno && why !== 'puff' && why !== 'shove')) && u.burns) u.fire = Math.max(u.fire, 0.01);
+    if (S.boon.inferno && u.kind === 'foe' && why !== 'puff' && why !== 'shove' && !(u.t === 'tollmaw' && u.crowned) && S.t >= S.grace) { u.soot = 1; u.hp -= 4; if (u.hp <= 0) SIM.kill(S, b, u); }
   });
 };
 
@@ -282,14 +289,15 @@ SIM.launch = function (S, vel) {
   const h = SIM.spawnHero(S, type, SIM.SLING.x, SIM.SLING.y, { x: vel.x * S.speedK, y: vel.y * S.speedK });
   S.used++; S.shotTypes.push(type); S.abilityUsed = false; S.shotT = S.t; S.state = 'fly';
   S.events.push({ e: 'launch', type });
+  if (S.boon.volley) { const a = Math.atan2(vel.y, vel.x) + 0.12, sp = Math.hypot(vel.x, vel.y) * S.speedK * 0.95; SIM.spawnHero(S, type, SIM.SLING.x, SIM.SLING.y + 0.3, { x: Math.cos(a) * sp, y: Math.sin(a) * sp }, 0.75); }
   return h;
 };
 SIM.spawnHero = function (S, type, x, y, vel, small) {
-  const d = SIM.HERO[type]; const r = d.r * (small || 1) * (S.boon.giant && !small ? 1.3 : 1);
+  const d = SIM.HERO[type]; const r = d.r * (small || 1) * (S.boon.giant && !small ? 1.15 + 0.15 * Math.min(3, S.boon.giant) : 1);
   const b = S.world.createBody({ type: 'dynamic', position: V2(x, y), bullet: true, angularDamping: 0.4 });
-  b.createFixture(PL.Circle(r), { density: d.density * (type === 'cobble' && SIM.up(S, 'cobble') >= 1 ? 1.2 : 1), friction: 0.6, restitution: 0.25 });
+  b.createFixture(PL.Circle(r), { density: d.density * (type === 'cobble' && SIM.up(S, 'cobble') >= 1 ? 1.2 : 1) * (S.boon.boulder ? 1.8 : 1), friction: 0.6, restitution: 0.25 });
   b.setLinearVelocity(V2(vel.x, vel.y));
-  b.setUserData({ kind: 'hero', type, r, born: S.t, trail: [], burst: S.boon.pop && !small ? true : undefined });
+  b.setUserData({ kind: 'hero', type, r, born: S.t, trail: [], burst: (S.boon.pop && !small) || (S.boon.firestorm && small) ? true : undefined });
   S.heroes.push(b); S.flying.push(b); return b;
 };
 // the power of the hero in flight (tap / A / Space)
@@ -301,18 +309,20 @@ SIM.ability = function (S) {
   S.events.push({ e: 'power', type: u.type, x: p.x, y: p.y });
   if (u.type === 'bristle') {
     const sp = Math.hypot(v.x, v.y), a = Math.atan2(v.y, v.x);
-    (lvl >= 3 ? [-0.4, -0.2, 0.2, 0.4] : lvl >= 2 ? [-0.24, 0.2, 0.42] : [-0.2, 0.2]).concat(S.boon.splits ? [-0.55, 0.55] : []).forEach((da) => SIM.spawnHero(S, 'bristle', p.x, p.y + da, { x: Math.cos(a + da) * sp, y: Math.sin(a + da) * sp }, 0.8));
+    (lvl >= 3 ? [-0.4, -0.2, 0.2, 0.4] : lvl >= 2 ? [-0.24, 0.2, 0.42] : [-0.2, 0.2]).concat(S.boon.splits ? [[-0.55, 0.55], [-0.55, 0.55, 0.7], [-0.7, -0.55, 0.55, 0.7]][Math.min(3, S.boon.splits) - 1] : []).concat((S.mast.bristle || 0) >= 2 ? [-0.32, 0.32] : []).forEach((da) => SIM.spawnHero(S, 'bristle', p.x, p.y + da, { x: Math.cos(a + da) * sp, y: Math.sin(a + da) * sp }, 0.8));
     b.setLinearVelocity(V2(v.x, v.y));
   } else if (u.type === 'cobble') {
     b.setLinearVelocity(V2(v.x * 0.15, -26)); u.slam = true; if (lvl >= 2) u.quake = lvl >= 3 ? [3.0, 30] : [2.2, 22];
+    if ((S.mast.cobble || 0) >= 2) { if (!u.quake) u.quake = [2.0, 20]; u.after = true; } // mastery: an aftershock
   } else if (u.type === 'puff') {
     u.puffT = S.t; // grows over a few frames in step()
   } else if (u.type === 'wick') {
     b.setLinearVelocity(V2(v.x * 1.5, v.y * 1.5)); u.flare = true;
     if (lvl >= 3) u.burst = true; // gold Wick bursts into flame where he lands
     S.bodies.forEach((o) => { const ou = o.getUserData(); if (!ou || !ou.burns || ou.dead) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) < (lvl >= 3 ? 5.6 : lvl >= 1 ? 4.4 : 3.2)) ou.fire = Math.max(ou.fire, 0.01); });
+    if ((S.mast.wick || 0) >= 2) S.foes.forEach((o) => { const ou = o.getUserData(); if (ou.dead || (ou.t === 'tollmaw' && ou.crowned)) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) < 4.4) { ou.soot = 1; ou.hp -= 8; if (ou.hp <= 0) SIM.kill(S, o, ou); } }); // mastery: the flare scorches foes
   } else if (u.type === 'thistle') { // lets go of a seed-bomb and flaps on
-    (lvl >= 3 ? [0, -1.2, 1.2] : lvl >= 2 ? [-0.7, 0.7] : [0]).forEach((dx) => {
+    (lvl >= 3 ? [0, -1.2, 1.2] : lvl >= 2 ? [-0.7, 0.7] : [0]).concat((S.mast.thistle || 0) >= 2 ? [1.9] : []).forEach((dx) => {
       const sb = S.world.createBody({ type: 'dynamic', position: V2(p.x + dx * 0.7, p.y - 0.7), bullet: true });
       sb.createFixture(PL.Circle(0.2), { density: 4, friction: 0.5, restitution: 0.1 }); sb.setLinearVelocity(V2(v.x * 0.35 + dx, Math.min(-3, v.y)));
       sb.setUserData({ kind: 'seed', born: S.t, big: lvl >= 1 }); S.seeds.push(sb); }); b.setLinearVelocity(V2(v.x * 1.1, Math.max(v.y, 0) + 2.5));
@@ -322,7 +332,9 @@ SIM.ability = function (S) {
 
 SIM.wind = function (S) { const w = S.level.wind || 0; return w ? w * (0.75 + 0.25 * Math.sin((S.t - (S.launchT || 0)) * 0.9 + (S.used || 0) * 1.3)) : 0; }; // gusts follow each shot, so a shot flies the same however long you aimed
 SIM.step = function (S, dt) {
-  dt = dt || 1 / 60; S.t += dt; SIM.moveRafts(S, S.t + 2.5);
+  dt = dt || 1 / 60; S.t += dt; S.n++; SIM.moveRafts(S, S.t + 2.5);
+  // delayed blasts (Cobble's aftershock, Puff's second puff)
+  if (S.later.length) S.later = S.later.filter((q) => { if (S.t < q[0]) return true; let x = q[1], y = q[2]; if (x === null) { const hb = q[2]; if (!hb.getUserData() || hb.getUserData().gone) return false; const hp = hb.getPosition(); x = hp.x; y = hp.y; } SIM.blast(S, x, y, q[3], q[4], q[5]); return false; });
   // wind pushes everything in the air; Thistle glides (gravity only half counts while she has not hit anything)
   const wind = SIM.wind(S);
   S.flying.forEach((b) => { const u = b.getUserData(); const m = b.getMass();
@@ -335,14 +347,14 @@ SIM.step = function (S, dt) {
     if (u.type === 'puff' && u.puffT !== undefined && !u.puffDone) {
       const k = Math.min(1, (S.t - u.puffT) / 0.25); const pl = SIM.up(S, 'puff'); const r = SIM.HERO.puff.r * (1 + (pl >= 3 ? 2.5 : pl >= 1 ? 2.2 : 1.9) * k);
       b.destroyFixture(b.getFixtureList()); b.createFixture(PL.Circle(r), { density: 0.25, friction: 0.6, restitution: 0.3 }); u.r = r;
-      if (k >= 1) { u.puffDone = true; const p = b.getPosition(); SIM.blast(S, p.x, p.y, pl >= 3 ? 5.0 : pl >= 1 ? 4.3 : 3.6, pl >= 3 ? 36 : pl >= 2 ? 30 : 22, pl >= 2 ? 'shove' : 'puff'); }
+      if (k >= 1) { u.puffDone = true; const p = b.getPosition(); SIM.blast(S, p.x, p.y, pl >= 3 ? 5.0 : pl >= 1 ? 4.3 : 3.6, pl >= 3 ? 36 : pl >= 2 ? 30 : 22, pl >= 2 ? 'shove' : 'puff'); if ((S.mast.puff || 0) >= 2) S.later.push([S.t + 0.45, null, b, 4.0, 26, 'shove']); }
     }
   });
   S.world.step(dt, 8, 3);
   // seed-bombs that touched something go off
   S.seeds = S.seeds.filter((b) => { const u = b.getUserData(); const p = b.getPosition();
     if (u.boom || p.y < SIM.WATER - 0.2 || S.t - u.born > 6) { if (u.boom || p.y >= SIM.WATER - 0.2) { S.blasts = S.blasts || []; S.blasts.push([p.x, p.y, u.big ? 'seed+' : 'seed']); } else S.events.push({ e: 'splash', x: p.x, y: SIM.WATER, s: 0.5 }); S.world.destroyBody(b); return false; } return true; });
-  for (let n = 0; S.blasts && S.blasts.length && n < 20; n++) { const q = S.blasts.shift(); if (q[2] === 'seed' || q[2] === 'seed+') SIM.blast(S, q[0], q[1], q[2] === 'seed+' ? 3.0 : 2.4, 34, 'seed'); else if (q[2] === 'quake') SIM.blast(S, q[0], q[1], q[3], q[4], 'quake'); else if (q[2] === 'flare') SIM.blast(S, q[0], q[1], 2.6, 14, 'flare'); else SIM.blast(S, q[0], q[1], S.boon.kegs ? 5.0 : 3.4, S.boon.kegs ? 55 : 40, 'keg'); }
+  for (let n = 0; S.blasts && S.blasts.length && n < 20; n++) { const q = S.blasts.shift(); if (q[2] === 'seed' || q[2] === 'seed+') SIM.blast(S, q[0], q[1], q[2] === 'seed+' ? 3.0 : 2.4, 34, 'seed'); else if (q[2] === 'quake') SIM.blast(S, q[0], q[1], q[3], q[4], 'quake'); else if (q[2] === 'flare') SIM.blast(S, q[0], q[1], 2.6 + 0.7 * Math.max(0, Math.min(3, S.boon.pop || 0) - 1), 14, 'flare'); else SIM.blast(S, q[0], q[1], S.boon.kegs ? 4.4 + 0.6 * Math.min(3, S.boon.kegs) : 3.4, S.boon.kegs ? 47 + 8 * Math.min(3, S.boon.kegs) : 40, 'keg'); }
   if (S.phaseQ) { const q = S.phaseQ; S.phaseQ = null; q[1].phasing = false; SIM.nextPhase(S, q[0], q[1]); }
   // the crown comes off when something hits it hard enough
   if (S.crownHit && S.crownJoint) { S.world.destroyJoint(S.crownJoint); S.crownJoint = null; S.foes.forEach((b) => { const u = b.getUserData(); if (u.t === 'tollmaw') u.crowned = false; }); S.stat.crown = true; const q = S.crown.getPosition(); S.events.push({ e: 'crown', x: q.x, y: q.y }); }
@@ -362,7 +374,7 @@ SIM.step = function (S, dt) {
   S.pieces.forEach((b) => {
     const u = b.getUserData(); if (u.dead || !u.fire) return;
     if (u.wet) { u.fire = 0; return; } // the river puts it out
-    u.fire += dt; u.hp -= dt * (S.boon.wildfire ? 2 : 1) * (u.max / (u.m === 'hay' ? 1.1 : 2.6)) * (SIM.up(S, 'wick') >= 2 ? 1.35 : 1);
+    u.fire += dt; u.hp -= dt * (1 + Math.min(3, S.boon.wildfire || 0)) * (u.max / (u.m === 'hay' ? 1.1 : 2.6)) * (SIM.up(S, 'wick') >= 2 ? 1.35 : 1);
     if (u.fire > 0.7) for (let c = b.getContactList(); c; c = c.next) { const ou = c.other.getUserData(); if (ou && ou.burns && !ou.fire && !ou.dead && c.contact.isTouching()) ou.fire = 0.01; if (ou && ou.kind === 'foe' && c.contact.isTouching()) ou.soot = 1; }
     if (u.m === 'hay' && u.fire > 0.3 && !u.spread) { u.spread = true; const p = b.getPosition(); S.events.push({ e: 'hay', x: p.x, y: p.y });
       S.bodies.forEach((o) => { const ou = o.getUserData(); if (!ou || ou.dead) return; const q = o.getPosition(); const d = Math.hypot(q.x - p.x, q.y - p.y);
@@ -398,11 +410,16 @@ SIM.quiet = function (S) {
 };
 // roguelike boons picked from toll chests (applied once each; 'carried' = brought along from an earlier Gauntlet fort)
 SIM.BOONS = ['splits', 'giant', 'wildfire', 'hero', 'wobbly', 'combo2', 'heavy', 'acorns', 'power', 'kegs', 'pop'];
-SIM.applyBoon = function (S, id, carried) {
-  S.boon[id] = (S.boon[id] || 0) + 1; S.boonList.push(id);
-  if (id === 'power') S.speedK *= 1.1;
-  if (id === 'wobbly') S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; u.hp *= 0.65; u.max *= 0.65; });
-  if (id === 'hero' && !carried) { const pool = (S.level.heroes || ['bristle']); S.queue.push(pool[Math.floor(S.t * 7) % pool.length]); }
+SIM.BOON_STACK = { hero: 1, power: 1 }; // these add up; the rest keep their best tier (1 common, 2 rare, 3 gold)
+SIM.COMBOS = { inferno: ['wildfire', 'kegs'], boulder: ['giant', 'heavy'], firestorm: ['splits', 'pop'], jackpot: ['acorns', 'combo2'], volley: ['hero', 'power'], collapse: ['wobbly', 'heavy'] };
+SIM.applyBoon = function (S, id, carried, tier) {
+  const t = Math.max(1, Math.min(3, tier || 1)); const had = S.boon[id] || 0;
+  S.boon[id] = SIM.BOON_STACK[id] ? had + t : Math.max(had, t); S.boonList.push(id);
+  if (id === 'power') S.speedK *= 1.05 + 0.05 * t;
+  if (id === 'wobbly' && S.boon.wobbly > had) { const f = (0.75 - 0.1 * S.boon.wobbly) / (had ? 0.75 - 0.1 * had : 1); S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; u.hp *= f; u.max *= f; }); }
+  if (id === 'hero' && !carried) { const pool = (S.level.heroes || ['bristle']); for (let i = 0; i < t; i++) S.queue.push(pool[Math.floor(S.t * 7 + i * 3) % pool.length]); }
+  const fused = []; Object.keys(SIM.COMBOS).forEach((c) => { if (!S.boon[c] && SIM.COMBOS[c].every((k) => S.boon[k])) { S.boon[c] = 1; S.boonList.push(c); fused.push(c); if (!carried) S.events.push({ e: 'fuse', id: c }); } });
+  return fused;
 };
 SIM.foesLeft = function (S) { return S.foes.filter((b) => !b.getUserData().dead).length; };
 
@@ -446,14 +463,22 @@ const LEVELS = (function () {
   function raft(o, x, w, extra) { o.rafts = o.rafts || []; o.rafts.push(Object.assign({ x, y: -0.12, w, h: 0.5 }, extra || {})); return 0.13; }
   function rope(o, x1, y1, x2, y2) { o.ropes = o.ropes || []; o.ropes.push({ x1, y1, x2, y2 }); }
   // every bridge hides one toll chest: on the highest flat top with room for it
-  const HS = { plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5], block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75], keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28] };
-  function placeChest(o) {
-    const flat = o.pieces.filter((p) => ['plank', 'long', 'slab', 'block'].includes(p.s) && p.m !== 'ice' && !p.a).sort((a, b) => (b.y + HS[b.s][1]) - (a.y + HS[a.s][1]));
+  const HS = { plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5], block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75], keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5] };
+  function placeChest(o) { const c = spotFor(o, 'chest'); if (c) o.pieces.push(c); }
+  function spotFor(o, kind) { // a free spot on the highest flat top for a chest (or a cage)
+    const SZ = HS[kind]; const flat = o.pieces.filter((p) => ['plank', 'long', 'slab', 'block'].includes(p.s) && p.m !== 'ice' && !p.a).sort((a, b) => (b.y + HS[b.s][1]) - (a.y + HS[a.s][1]));
     for (const p of flat) { const top = p.y + HS[p.s][1]; const hw = HS[p.s][0];
-      for (const off of [0.55, -0.55, 0.9, -0.9, 0]) { if (Math.abs(off) + 0.3 > hw) continue; const cx = p.x + off, cy = top + 0.29;
-        const hitP = o.pieces.some((q) => q !== p && Math.abs(q.x - cx) < HS[q.s][0] + 0.4 && Math.abs(q.y - cy) < HS[q.s][1] + 0.3);
-        const hitF = o.foes.some((f) => Math.hypot(f.x - cx, f.y - cy) < 0.45 + (f.t === 'tollmaw' ? 1.45 : f.t === 'troll' ? 0.95 : f.t === 'mossback' ? 0.62 : 0.42) || (Math.abs(f.x - cx) < 1.6 && f.y > cy && f.y < cy + 2.2));
-        if (!hitP && !hitF) { o.pieces.push({ s: 'chest', x: +cx.toFixed(3), y: +cy.toFixed(3), m: 'chest', a: 0 }); return; } } }
+      for (const off of [0.55, -0.55, 0.9, -0.9, 0]) { if (Math.abs(off) + SZ[0] * 0.84 > hw) continue; const cx = p.x + off, cy = top + SZ[1] + 0.01;
+        const hitP = o.pieces.some((q) => q !== p && Math.abs(q.x - cx) < HS[q.s][0] + SZ[0] + 0.04 && Math.abs(q.y - cy) < HS[q.s][1] + SZ[1] + 0.02);
+        const hitF = o.foes.some((f) => Math.hypot(f.x - cx, f.y - cy) < SZ[1] + 0.17 + (f.t === 'tollmaw' ? 1.45 : f.t === 'troll' ? 0.95 : f.t === 'mossback' ? 0.62 : 0.42) || (Math.abs(f.x - cx) < 1.6 && f.y > cy && f.y < cy + 2.2));
+        if (!hitP && !hitF) return { s: kind, x: +cx.toFixed(3), y: +cy.toFixed(3), m: kind, a: 0 }; } }
+    if (kind === 'cage') for (const g of (o.ground || []).filter((q) => q.look === 'bridge')) { // else on the bridge deck itself, in a gap between the huts
+      const top = g.y + g.h / 2, cy = top + SZ[1] + 0.01;
+      for (let cx = g.x + g.w / 2 - 0.8; cx > g.x - g.w / 2 + 0.8; cx -= 0.25) {
+        const hitP = o.pieces.some((q) => Math.abs(q.x - cx) < HS[q.s][0] + SZ[0] + 0.15 && Math.abs(q.y - cy) < HS[q.s][1] + SZ[1] + 0.05);
+        const hitF = o.foes.some((f) => Math.abs(f.x - cx) < SZ[0] + 1.0 && f.y < cy + 3);
+        if (!hitP && !hitF) return { s: kind, x: +cx.toFixed(3), y: +cy.toFixed(3), m: kind, a: 0 }; } }
+    return null;
   }
   function fin(o, name, heroes, extra) { if (!o.noChest && !o.pieces.some((p) => p.m === 'chest')) placeChest(o); let r = 0; o.pieces.forEach((p) => r = Math.max(r, p.x)); o.foes.forEach((f) => r = Math.max(r, f.x)); (o.rafts || []).forEach((q) => r = Math.max(r, q.x + q.w / 2 - 2)); o.right = r + 3; o.left = -7; o.name = name; o.heroes = heroes; Object.assign(o, extra || {}); return o; }
 
@@ -595,13 +620,19 @@ const LEVELS = (function () {
     }
     if (opt.tollmaw) { const base = onRafts ? raft(o, x + 0.8, 5.2, { ph: R() * 6, amp: 0.06 }) : deckH; x += 0.8; P(o, 'tall', x - 1.75, base + 1.5, 'stone'); P(o, 'tall', x + 1.75, base + 1.5, 'stone'); P(o, 'long', x, base + 3.18, 'stone'); F(o, 'tollmaw', x, base + 1.46); }
     if (opt.twist === 'ice') o.pieces.forEach((p) => { if (p.m === 'wood') p.m = 'ice'; });
+    if (opt.cage) { const c = spotFor(o, 'cage'); if (c) o.pieces.push(c); }
+    for (let c = 1; c < (opt.chests || 1); c++) placeChest(o);
     let heroes = opt.heroes;
     if (!heroes) { const pool = opt.twist === 'nocobble' ? ['bristle', 'puff', 'wick', 'thistle'] : ['bristle', 'cobble', 'puff', 'wick', 'thistle']; heroes = []; for (let i = 0; i < (opt.nHeroes || 4 + (n > 3 ? 1 : 0)); i++) heroes.push(pick(pool)); }
     const wind = opt.twist === 'gale' ? (R() < 0.5 ? -1 : 1) * 2.4 : (opt.windOK && R() < 0.4 ? Math.round((R() - 0.5) * 30) / 10 : 0);
     return fin(o, opt.name, heroes, { area, goal: opt.goal || { k: 'spare', n: 1 }, wind, riverFrom: onRafts ? 9 : undefined, daily: true, twist: opt.twist });
   };
   out.weekly = function (seed) { const tw = ['gale', 'ice', 'nocobble', 'rafts', 'big'][seed % 5]; return out.build(seed * 7919 + 13, { name: 'Tollmaw\'s Weekly Toll', n: 3, tollmaw: true, twist: tw, area: tw === 'rafts' ? 3 : 2, big: tw === 'big' ? 0.6 : 0.15, nHeroes: tw === 'nocobble' ? 7 : 6, windOK: true }); };
-  out.gauntlet = function (seed, k, heroes) { return out.build(seed + k * 7717, { name: 'Gauntlet Fort ' + (k + 1), n: Math.min(4, 2 + Math.floor(k / 3)), big: Math.min(0.5, k * 0.06), area: k % 4 === 3 ? 3 : k % 3, heroes, windOK: k > 2 }); };
+  out.gauntlet = function (seed, k, heroes, node) { return out.build(seed + k * 7717, { name: (node === 'elite' ? 'Elite Fort ' : node === 'chest' ? 'Treasure Fort ' : 'Gauntlet Fort ') + (k + 1), n: Math.min(4, 2 + Math.floor(k / 3) + (node === 'elite' ? 1 : 0)), big: Math.min(0.75, k * 0.06 + (node === 'elite' ? 0.3 : 0)), area: k % 4 === 3 ? 3 : k % 3, heroes, windOK: k > 2, cage: k % 2 === 1, chests: node === 'chest' ? 2 : 1 }); };
+  // par: how many heroes a good run needs (the level proof's shots plus one)
+  [2, 2, 2, 4, 3, 2, 5, 5, 8, 2, 3, 2].forEach((n, i) => { out[i].par = n; });
+  // caged friends sit on these bridges (only added by the game, so the proof's levels stay the same)
+  out.spotFor = spotFor; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;
 })();
 const JOB_TEXT = { chest: () => 'OPEN THE TOLL CHEST', first: () => 'KNOCK OUT A FOE WITH YOUR FIRST FLING', combo: (j) => 'CHAIN A x' + j.n + ' COMBO', burn: (j) => 'BURN ' + j.n + ' PIECES', shots: (j) => 'WIN USING ' + j.n + (j.n > 1 ? ' HEROES' : ' HERO') + ' OR FEWER', washed: (j) => 'WASH ' + j.n + ' FOES DOWN THE RIVER' };
@@ -908,6 +939,11 @@ function drawPiece(c, u, hw, hh, t) {
   const dmg = 1 - u.hp / u.max; const lw = Math.max(1, Math.min(hw, hh) * 0.16, 1.2);
   if (u.m === 'rope' && SPR.pc_rope) { const im = SPR.pc_rope, w = hw * 2.2, h = w * im.height / im.width * 0.75; c.drawImage(im, -w / 2, -h * 0.4, w, h); return; }
   if (u.m === 'chest' && SPR.chest) { const im = SPR.chest, w = hw * 2.25, h = w * im.height / im.width; c.drawImage(im, -w / 2, hh * 1.05 - h, w, h); if (u.fire) { c.globalAlpha = Math.min(0.5, u.fire * 0.25); c.fillStyle = '#2a1018'; c.fillRect(-hw, -hh, hw * 2, hh * 2); c.globalAlpha = 1; } return; }
+  if (u.m === 'cage') { // a friend in a cage: their own painted cage if there is one, else posts and a plank round them
+    if (SPR.cage) { const im = SPR.cage, w = hw * 2.3, h = w * im.height / im.width; if (u.hold) { c.save(); c.translate(0, hh * 0.18); drawHero(c, u.hold, hh * 0.62, t, { idle: true, cover: Math.sin(t * 1.3 + u.id) > 0.3 }); c.restore(); } c.drawImage(im, -w / 2, hh * 1.04 - h, w, h); return; }
+    if (u.hold) { c.save(); c.translate(0, hh * 0.25); drawHero(c, u.hold, hh * 0.6, t, { idle: true, cover: Math.sin(t * 1.3 + u.id) > 0.3 }); c.restore(); }
+    const post = SPR.pc_post, plank = SPR.pc_plank; if (post) { [-0.82, -0.27, 0.27, 0.82].forEach((k) => { c.drawImage(post, k * hw - hw * 0.13, -hh * 1.02, hw * 0.26, hh * 2.04); }); } if (plank) { c.drawImage(plank, -hw * 1.12, -hh * 1.18, hw * 2.24, hh * 0.42); c.drawImage(plank, -hw * 1.12, hh * 0.78, hw * 2.24, hh * 0.4); }
+    return; }
   if (u.m === 'sign' && SPR.sign) { const im = SPR.sign; c.drawImage(im, -hw * 1.1, -hh * 1.15, hw * 2.2, hh * 2.3); return; }
   const mk = u.m === 'ice' ? (hw > hh * 1.8 || hh > hw * 1.8 ? 'pc_ice' : 'pc_iceblock') : u.m === 'moss' ? 'pc_moss' : u.m === 'hay' ? 'pc_hay' : null;
   if (mk && SPR[mk]) { const im = SPR[mk]; c.save(); if (mk === 'pc_ice' && hh > hw) c.rotate(Math.PI / 2); const W = hh > hw && mk === 'pc_ice' ? hh : hw, H = hh > hw && mk === 'pc_ice' ? hw : hh;
@@ -982,9 +1018,299 @@ function makeHills(area, w, h, layer, seed) {
 // film grain tile + vignette
 function makeGrain(n) { const cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'); const id = c.createImageData(n, n); for (let i = 0; i < id.data.length; i += 4) { const v = 128 + (Math.random() - 0.5) * 120; id.data[i] = v; id.data[i + 1] = v * 0.97; id.data[i + 2] = v * 0.92; id.data[i + 3] = 255; } c.putImageData(id, 0, 0); return cv; }
 
+// TOLL BREAKERS - the deeper loop (v3.4): boon rarity + gold combos, rerolls and elite satchels, foes that lob rocks,
+// a branching Gauntlet road, hero mastery, trick shots, a daily bounty board, caged friends, Tollmaw's revenge, par and the best-shot replay.
+// Loaded before game.js: everything here is a function or a plain table, used once the game is running.
+'use strict';
+
+// ---------- boons: three tiers (common, rare, gold), and pairs that fuse into a gold combo ----------
+const BOON_NAME = { splits: 'BRAMBLE BURST', giant: 'BIG BONES', wildfire: 'WILDFIRE', hero: 'SPARE HERO', wobbly: 'WOBBLY KNEES', combo2: 'HOT STREAK', heavy: 'HEAVY HITTER', acorns: 'ACORN RAIN', power: 'STRONG SLING', kegs: 'BIG BANGS', pop: 'EMBER POP',
+  inferno: 'INFERNO', boulder: 'BOULDER', firestorm: 'FIRESTORM', jackpot: 'JACKPOT', volley: 'VOLLEY', collapse: 'COLLAPSE' };
+const BOON_TEXT = {
+  splits: ['BRISTLE SPLITS INTO TWO MORE', 'BRISTLE SPLITS INTO THREE MORE', 'BRISTLE SPLITS INTO FOUR MORE'],
+  giant: ['EVERY HERO IS A THIRD BIGGER', 'EVERY HERO IS HALF AGAIN BIGGER', 'EVERY HERO IS 60% BIGGER'],
+  wildfire: ['FIRE BURNS TWICE AS FAST', 'FIRE BURNS THREE TIMES AS FAST', 'FIRE BURNS FOUR TIMES AS FAST'],
+  hero: ['ONE MORE HERO JOINS THE QUEUE', 'TWO MORE HEROES JOIN THE QUEUE', 'THREE MORE HEROES JOIN THE QUEUE'],
+  wobbly: ['EVERY FOE LOSES A THIRD OF ITS HEALTH', 'EVERY FOE LOSES NEARLY HALF ITS HEALTH', 'EVERY FOE LOSES MORE THAN HALF ITS HEALTH'],
+  combo2: ['COMBO POINTS ARE DOUBLED', 'COMBO POINTS ARE TRIPLED', 'COMBO POINTS x4'],
+  heavy: ['HEROES HIT A THIRD HARDER', 'HEROES HIT HALF AGAIN HARDER', 'HEROES HIT 70% HARDER'],
+  acorns: ['DOUBLE ACORNS FOR EVERY KNOCKOUT', 'TRIPLE ACORNS FOR EVERY KNOCKOUT', 'FOUR TIMES THE ACORNS FOR EVERY KNOCKOUT'],
+  power: ['EVERY SHOT FLIES FURTHER', 'EVERY SHOT FLIES MUCH FURTHER', 'EVERY SHOT FLIES FAR FURTHER'],
+  kegs: ['KEGS BLOW UP HALF AGAIN AS WIDE', 'KEGS BLOW UP MUCH WIDER', 'KEGS BLOW UP NEARLY TWICE AS WIDE'],
+  pop: ['EVERY HERO BURSTS INTO FLAME WHEN IT HITS', 'HEROES BURST INTO BIG FLAMES WHEN THEY HIT', 'HEROES BURST INTO HUGE FLAMES WHEN THEY HIT'],
+  inferno: ['EVERY BLAST SETS WOOD ALIGHT AND SINGES FOES'], boulder: ['HEROES ARE NEARLY TWICE AS HEAVY'], firestorm: ['BRISTLE\'S SPLITS BURST INTO FLAME TOO'],
+  jackpot: ['EVERY COMBO KNOCKOUT DROPS 3 ACORNS'], volley: ['A LITTLE TWIN FLIES WITH EVERY HERO'], collapse: ['FALLING PIECES HIT FOES TWICE AS HARD'],
+};
+const TIER_NAME = ['', 'COMMON', 'RARE', 'GOLD'];
+const TIER_COL = ['', '#c9a77a', '#5f8fd6', '#f5c542'];
+const boonText = (id, t) => { const a = BOON_TEXT[id] || ['']; return a[Math.min(a.length, t || 1) - 1]; };
+function rollTier(src) { const r = Math.random(); const odds = src === 'satchel' || src === 'elite' ? [0.45, 0.83] : [0.68, 0.95]; return r < odds[0] ? 1 : r < odds[1] ? 2 : 3; }
+function heldBoons() { if (G.S) return G.S.boon; const h = {}; ((G.run && G.run.boons) || []).forEach((b) => { const q = String(b).split(':'); const t = +q[1] || 1; h[q[0]] = SIM.BOON_STACK[q[0]] ? (h[q[0]] || 0) + t : Math.max(h[q[0]] || 0, t); }); return h; }
+function comboFor(id, held) { for (const c of Object.keys(SIM.COMBOS)) { const p = SIM.COMBOS[c]; if (!held[c] && p.includes(id) && p.every((k) => k === id || held[k])) return c; } return null; }
+function boonOptions(src) {
+  const held = heldBoons(); const pool = SIM.BOONS.filter((id) => SIM.BOON_STACK[id] || !held[id]).filter((id) => id !== 'splits' || !G.S || G.S.queue.includes('bristle') || (G.run && G.li === GAUNTLET));
+  const opts = []; while (opts.length < 3 && pool.length) { const id = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; opts.push({ id, tier: rollTier(src) }); }
+  return opts;
+}
+function openBoonPick(src) { G.boonPick = { opts: boonOptions(src || 'chest'), sel: 1, t: 0, src: src || 'chest', rerolls: 0 }; sfx('crown'); }
+const rerollCost = () => 5 * Math.pow(2, (G.boonPick && G.boonPick.rerolls) || 0);
+function rerollBoons() { const bp = G.boonPick; if (!bp || bp.t < 0.45) return; const c = rerollCost(); const have = (SAVE.acorns || 0) + (G.S ? G.S.acorns : 0); if (have < c) { sfx('back'); bp.msg = 'NOT ENOUGH ACORNS'; bp.msgT = G.t; return; }
+  let left = c; const fromSave = Math.min(SAVE.acorns || 0, left); SAVE.acorns -= fromSave; left -= fromSave; if (left && G.S) G.S.acorns -= left; save();
+  bp.rerolls++; bp.opts = boonOptions(bp.src); bp.t = 0.2; sfx('coin'); sfx('hop'); }
+function pickBoon(i) {
+  const bp = G.boonPick; if (!bp || bp.t < 0.45) return; const o = bp.opts[i]; if (!o) return;
+  if (G.S) { SIM.applyBoon(G.S, o.id, false, o.tier); recLog({ a: 'B', id: o.id, tier: o.tier }); }
+  if (G.run && (G.li === GAUNTLET || !G.S)) G.run.boons = (G.run.boons || []).concat(o.id + ':' + o.tier);
+  G.boonPick = null; sfx('coin'); sfx('tick');
+  const fused = G.S ? G.S.events.filter((e) => e.e === 'fuse') : []; if (!fused.length) G.banner = { text: (o.tier > 1 ? TIER_NAME[o.tier] + ': ' : '') + BOON_NAME[o.id], sub: boonText(o.id, o.tier), t: 0.4 };
+  if (!G.S) { const held = heldBoons(); const f2 = Object.keys(SIM.COMBOS).find((k) => SIM.COMBOS[k].every((q) => held[q]) && !(G.run.fusedSeen || []).includes(k)); if (f2) { G.run.fusedSeen = (G.run.fusedSeen || []).concat(f2); G.forkMsg = { text: 'GOLD COMBO: ' + BOON_NAME[f2] + '!', sub: boonText(f2, 1), t: 0 }; sfx('crown'); } }
+}
+function boonIcon(id) { return SPR['boon_' + id] || (id === 'pop' && SPR.hero_wick_flyc_1); }
+function drawBoonArt(id, x, y, s) { // a combo shows both of its halves overlapped until it has its own painting
+  const own = SPR['boon_' + id]; if (own || !SIM.COMBOS[id]) { const im = boonIcon(id); if (im) { const h = s * im.height / im.width; ctx.drawImage(im, x - s / 2, y, s, h); } return; }
+  SIM.COMBOS[id].forEach((k, j) => { const im = boonIcon(k); if (!im) return; const w = s * 0.72, h = w * im.height / im.width; ctx.save(); ctx.translate(x + (j ? 0.18 : -0.18) * s, y + h / 2 + (j ? 0.08 : 0) * s); ctx.rotate(j ? 0.12 : -0.12); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); });
+}
+function drawBoonPick(u) {
+  const bp = G.boonPick; bp.t += 1 / 60; const a = Math.min(1, bp.t / 0.25); ctx.fillStyle = 'rgba(40,16,40,' + 0.6 * a + ')'; ctx.fillRect(0, 0, W, H);
+  outlinedText(bp.src === 'satchel' ? 'THE SATCHEL HOLDS A BOON. PICK ONE' : bp.src === 'pedlar' ? 'THE PEDLAR\'S CARDS. PICK ONE' : 'THE CHEST HOLDS A BOON. PICK ONE', W / 2, H * 0.11, 22 * u, '#f5c542');
+  const held = heldBoons();
+  const cw = Math.min(210 * u, (W - 60) / 3.3, H * 0.56 / 1.45), ch = cw * 1.45, gap = cw * 0.15, x0 = W / 2 - (cw * 3 + gap * 2) / 2, y0 = Math.max(H * 0.11 + 26 * u, H / 2 - ch / 2 - 18 * u);
+  bp.opts.forEach((o, i) => { const id = o.id; const k = clamp((bp.t - i * 0.08) / 0.3, 0, 1); const sel = i === bp.sel; const x = x0 + i * (cw + gap), y = y0 + (1 - k) * 60 * u - (sel ? 10 * u : 0);
+    ctx.save(); ctx.globalAlpha = k; ctx.translate(x + cw / 2, y + ch / 2); ctx.rotate((i - 1) * 0.04 * (1 - k));
+    plaque(-cw / 2, -ch / 2, cw, ch, { inner: o.tier === 3 ? '#fff0c4' : sel ? '#fff1d6' : '#f3e3c3' });
+    ctx.strokeStyle = TIER_COL[o.tier]; ctx.lineWidth = (o.tier > 1 ? 5 : 3) * u; ctx.strokeRect(-cw / 2 + 6 * u, -ch / 2 + 6 * u, cw - 12 * u, ch - 12 * u);
+    if (sel) { ctx.strokeStyle = '#f5c542'; ctx.lineWidth = 4 * u; ctx.strokeRect(-cw / 2 - 3, -ch / 2 - 3, cw + 6, ch + 6); }
+    if (o.tier === 3) { const sh = (G.t * 0.6 + i * 0.3) % 1; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createLinearGradient(-cw / 2 + sh * cw * 2 - cw, 0, -cw / 2 + sh * cw * 2, 0); g.addColorStop(0, 'rgba(255,220,120,0)'); g.addColorStop(0.5, 'rgba(255,220,120,0.22)'); g.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = g; ctx.fillRect(-cw / 2, -ch / 2, cw, ch); ctx.restore(); }
+    drawBoonArt(id, 0, -ch / 2 + cw * 0.14, cw * 0.74);
+    if (o.tier > 1) { ctx.fillStyle = TIER_COL[o.tier]; ctx.beginPath(); ctx.roundRect(-cw * 0.26, -ch / 2 - 9 * u, cw * 0.52, 20 * u, 8 * u); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); text(TIER_NAME[o.tier], 0, -ch / 2 + 1 * u, 11 * u, o.tier === 3 ? INK : '#fff8ec'); }
+    text(BOON_NAME[id], 0, ch * 0.14, 15 * u, INK, 'center', 800, cw * 0.9);
+    const words = boonText(id, o.tier).split(' '); let line = '', ly = ch * 0.25; ctx.font = font(11 * u);
+    words.forEach((w2) => { const tst = line ? line + ' ' + w2 : w2; if (ctx.measureText(tst).width > cw * 0.84 && line) { text(line, 0, ly, 11 * u, '#5a3a3a'); ly += 14 * u; line = w2; } else line = tst; }); if (line) text(line, 0, ly, 11 * u, '#5a3a3a');
+    const c = comboFor(id, held); if (c) { const cy2 = ch / 2 - 22 * u; ctx.fillStyle = '#3a1f3d'; ctx.beginPath(); ctx.roundRect(-cw * 0.42, cy2 - 10 * u, cw * 0.84, 20 * u, 8 * u); ctx.fill(); text('COMBO: MAKES ' + BOON_NAME[c] + '!', 0, cy2, 10 * u, '#f5c542', 'center', '800', cw * 0.8); }
+    ctx.restore(); G.buttons.push({ id: 'boon' + i, x, y, w: cw, h: ch, fn: () => { if (G.boonPick && G.boonPick.sel === i) pickBoon(i); else if (G.boonPick) { G.boonPick.sel = i; sfx('tick'); if (IS_TOUCH) pickBoon(i); } } }); });
+  // reroll button (acorns; the price doubles each time)
+  const c = rerollCost(), rw = 230 * u, rh = 40 * u, rx = W / 2 - rw / 2, ry = Math.min(H - rh - 30 * u, y0 + ch + 14 * u);
+  plaque(rx, ry, rw, rh, { inner: '#fff1d6' }); acornIcon(rx + 24 * u, ry + rh / 2, 11 * u); text('REROLL: ' + c + ' ACORNS', rx + rw / 2 + 10 * u, ry + rh / 2 + 1, 14 * u, INK, 'center', '800', rw - 50 * u);
+  G.buttons.push({ id: 'reroll', x: rx, y: ry, w: rw, h: rh, fn: () => rerollBoons() });
+  if (bp.msg && G.t - bp.msgT < 1.5) outlinedText(bp.msg, W / 2, ry - 12 * u, 13 * u, '#f5c542');
+  text(IS_TOUCH ? 'TAP A CARD' : PAD.used ? 'LEFT / RIGHT, A TO TAKE IT, X TO REROLL' : 'LEFT / RIGHT AND SPACE, R TO REROLL, OR CLICK', W / 2, Math.min(H - 12 * u, ry + rh + 16 * u), 13 * u, '#fff1d6');
+}
+function onFuse(id) { if (G.replay) return; G.banner = { text: 'GOLD COMBO: ' + BOON_NAME[id] + '!', sub: boonText(id, 1), t: 0.2 }; sfx('crown'); sfx('star'); }
+// the boons you hold, as little painted cards under the acorn count
+function drawBoonRow(u) {
+  const S = G.S; if (!S || !S.boonList.length) return; const seen = {}; const list = S.boonList.filter((id) => { if (seen[id]) return false; seen[id] = 1; return true; });
+  const s = 26 * u; list.forEach((id, k) => { const x = 14 + (k % 8) * (s + 4 * u), y = 122 * u + Math.floor(k / 8) * (s * 1.3 + 4 * u) + (S.level.wind ? 64 * u : 0); const gold = !!SIM.COMBOS[id] || (S.boon[id] || 0) >= 3 && !SIM.BOON_STACK[id];
+    ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.beginPath(); ctx.roundRect(x, y, s, s * 1.25, 4 * u); ctx.fill(); ctx.strokeStyle = gold ? '#f5c542' : (S.boon[id] || 0) >= 2 && !SIM.BOON_STACK[id] ? '#5f8fd6' : 'rgba(255,241,214,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    drawBoonArt(id, x + s / 2, y + s * 0.12, s * 0.9); });
+}
+
+// ---------- foes fight back: one goblin lobs rocks at the heroes waiting on the bank ----------
+function setupFoes(S, i) {
+  if (G.plain) return; const lv = S.level; const deep = lv.area >= 1 || special(i);
+  const live = S.foes.map((b) => b.getUserData());
+  if (deep && live.length >= 3) { const small = S.foes.filter((b) => { const u = b.getUserData(); return u.t === 'goblin' || u.t === 'imp'; }).sort((a, b) => a.getPosition().x - b.getPosition().x); if (small[0]) small[0].getUserData().lobber = true; }
+  const big = S.foes.filter((b) => { const u = b.getUserData(); return (u.t === 'mossback' || u.t === 'troll') && !u.lobber; }).sort((a, b) => b.getUserData().max - a.getUserData().max);
+  const elite = i === GAUNTLET && G.run && G.run.node === 'elite';
+  if ((deep || elite) && big[0]) big[0].getUserData().satchel = true; else if (elite) { const any = S.foes.filter((b) => !b.getUserData().lobber && b.getUserData().t !== 'tollmaw'); if (any[0]) any[0].getUserData().satchel = true; }
+  G.lob = { n: 0, throws: 0, told: false }; G.rock = null;
+}
+const lobber = () => G.S && G.S.foes.find((b) => { const u = b.getUserData(); return u.lobber && !u.dead; });
+function lobberTurn() { // called each time a shot ends and the next hero hops up
+  const S = G.S; const lb = lobber(); if (!lb || G.plain || !G.lob || G.lob.throws >= 2 || S.queue.length < 3) { if (G.lob) G.lob.n = Math.min(G.lob.n, 1); return; }
+  G.lob.n++; if (G.lob.n === 1 && !G.lob.told) { G.lob.told = true; G.banner = { text: 'A GOBLIN IS LOBBING ROCKS!', sub: 'KNOCK HIM OUT BEFORE HE BONKS A HERO', t: 0.2 }; sfx('goblin', lb.getPosition().x); }
+  if (G.lob.n >= 2) { const p = lb.getPosition(); G.rock = { t: 0, x0: p.x - 0.3, y0: p.y + lb.getUserData().r + 0.4 }; G.lob.n = 0; G.lob.throws++; sfx('whoosh', p.x); }
+}
+function updateRock(dt) {
+  const R = G.rock; if (!R) return; R.t += dt; const S = G.S; const waiting = S.queue.length - 1; const gx = -3.0 - Math.max(0, waiting - 1) * 0.95; R.x1 = gx; R.y1 = GROUND_Y + 0.5;
+  if (R.t >= 1.1 && !R.hit) { R.hit = true; if (S.queue.length >= 3 && !G.result) { const ty = S.queue.pop(); sfx('stone', gx); sfx('ouch', gx); G.shake = Math.min(1, G.shake + 0.3); popText(gx, GROUND_Y + 1.6, 'BONK!', true); addFx({ k: 'bonk', x: gx, y: GROUND_Y + 0.5, vx: -3.2, vy: 6, vr: 7, life: 1.6, s: SIM.HERO[ty].r, t2: ty }); G.react = { k: 'cover', t: G.t, until: G.t + 1.2 }; } }
+  if (R.t > 1.25) G.rock = null;
+}
+function drawRock(z) { const R = G.rock; if (!R || R.hit || R.x1 == null) return; const k = Math.min(1, R.t / 1.1); const x = lerp(R.x0, R.x1, k), y = lerp(R.y0, R.y1, k) + Math.sin(k * Math.PI) * 7; const [sx, sy] = W2S(x, y); const im = SPR.fx_rock || SPR.fx_chip_stone_0; if (!im) return; const s = 0.6 * z; ctx.save(); ctx.translate(sx, sy); ctx.rotate(R.t * 9); ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore(); }
+function drawFoeExtras(b, u, x, y, z) { // the rock held up by the lobber, the satchel on the elite
+  if (u.lobber && G.lob && (G.lob.n >= 1 || (G.rock && G.rock.t < 0.15)) && G.S.state === 'aim') { const im = SPR.fx_rock || SPR.fx_chip_stone_0; const s = u.r * z * 0.95; const bob = Math.sin(G.t * 8) * 2; if (im) ctx.drawImage(im, x + u.r * z * 0.15 - s / 2, y - u.r * z * 1.55 - s / 2 + bob, s, s); outlinedText('!', x + u.r * z * 0.9, y - u.r * z * 1.5 + bob, Math.max(14, u.r * z * 0.9), '#f5c542'); }
+  if (u.satchel) { const im = SPR.satchel || SPR.chest; if (im) { const w = u.r * z * 0.95, h = w * im.height / im.width; ctx.save(); ctx.translate(x - u.r * z * 0.72, y + u.r * z * 0.18); ctx.rotate(Math.sin(G.t * 3 + u.id) * 0.08 - b.getAngle() * 0.5); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); if ((G.t * 0.7 + u.id) % 1 < 0.06) goldStars(b.getPosition().x - u.r * 0.7, b.getPosition().y, 1, 1); } }
+}
+function lobberPose(u) { if (!u.lobber || !G.lob) return null; if (G.rock && G.rock.t < 0.25) return 'laugh'; if (G.lob.n >= 1 && G.S.state === 'aim') return SPR['foe_' + u.t + '_throw'] ? 'throw' : 'taunt_' + (Math.floor(G.t * 4) % 2); return null; }
+
+// ---------- trick shots ----------
+const TRICKS = { bank: ['BANK SHOT', 3], long: ['LONG SHOT', 3], sky: ['SKY HIGH', 3], domino: ['DOMINO!', 4], splash: ['SPLASHDOWN', 4], one: ['ONE AND DONE', 6], gasp: ['LAST GASP', 5] };
+function shotStart() { const S = G.S; G.shot = { n0: S.n, kos0: S.kills, sc0: S.score, type: S.queue[0], maxY: 0, broken: 0, washed: 0, tricks: [], kos: 0 }; }
+function trick(k, x, y) {
+  const sh = G.shot; if (!sh || G.replay || G.plain || sh.tricks.includes(k) || sh.tricks.length >= 2) return; sh.tricks.push(k); const T = TRICKS[k];
+  G.S.acorns += T[1]; SAVE.tricks[k] = (SAVE.tricks[k] || 0) + 1; save(); bountyAdd('trick', 1);
+  G.trickPop = { text: T[0] + '!  +' + T[1], t: 0 }; sfx('star'); sfx('coin', x); goldStars(x, y + 0.5, 4, 3);
+}
+function shotTick() { const S = G.S, sh = G.shot; if (!sh) return; S.flying.forEach((b) => { sh.maxY = Math.max(sh.maxY, b.getPosition().y); }); }
+function shotFoeKO(e) { const S = G.S, sh = G.shot; if (!sh || S.state === 'aim') return; sh.kos++;
+  const hs = S.heroes.map((b) => b.getUserData()); if (hs.some((h) => h.bank)) trick('bank', e.x, e.y);
+  if (hs.some((h) => h.hitX != null && h.hitX > S.level.right - 6) && S.level.right > 30) trick('long', e.x, e.y);
+  if (sh.maxY >= 12.5) trick('sky', e.x, e.y); if (e.how === 'washed') { sh.washed++; if (sh.washed >= 2) trick('splash', e.x, e.y); } }
+function shotBreak(e) { const sh = G.shot; if (!sh || e.how === 'sink') return; sh.broken++; if (sh.broken >= 8) trick('domino', e.x, e.y); }
+function shotEnd() { // the shot has settled (or the level ended): file it for the replay and mastery
+  const S = G.S, sh = G.shot; if (!sh) return; G.shot = null; const kos = S.kills - sh.kos0;
+  if (G.rec) G.rec.shots.push({ n0: sh.n0, n1: S.n, kos, sc: S.score - sh.sc0, type: sh.type });
+  if (kos && !G.replay && !G.plain) masteryAdd(sh.type, kos);
+}
+function drawTrickPop(u) { const P = G.trickPop; if (!P) return; P.t += 1 / 60; if (P.t > 1.8) { G.trickPop = null; return; } const k = P.t < 0.15 ? P.t / 0.15 : 1; ctx.globalAlpha = P.t > 1.4 ? (1.8 - P.t) / 0.4 : 1; outlinedText(P.text, W / 2, H * 0.22 - (1 - k) * 20 * u, 24 * u * (0.7 + 0.3 * k), '#f5c542'); ctx.globalAlpha = 1; }
+
+// ---------- hero mastery: knockouts with a hero earn bronze, silver and gold ----------
+const MAST_AT = [15, 40, 80];
+const MAST_PERK = { bristle: 'SPLITS INTO TWO MORE', cobble: 'AFTERSHOCK: A SECOND QUAKE', puff: 'PUFFS TWICE', wick: 'THE FLARE SCORCHES FOES', thistle: 'ONE MORE SEED-BOMB' };
+const mastRank = (h) => { const n = SAVE.mastery[h] || 0; return n >= MAST_AT[2] ? 3 : n >= MAST_AT[1] ? 2 : n >= MAST_AT[0] ? 1 : 0; };
+const mastPerkText = (h, r) => r === 1 ? 'HITS 15% HARDER' : r === 2 ? MAST_PERK[h] : 'MASTER: HITS 25% HARDER, GOLDEN TRAIL';
+function mastOpts() { const m = {}; Object.keys(SIM.HERO).forEach((h) => { const r = mastRank(h); if (r) m[h] = r; }); return m; }
+function masteryAdd(h, n) { const r0 = mastRank(h); SAVE.mastery[h] = (SAVE.mastery[h] || 0) + n; const r1 = mastRank(h); save(); if (r1 > r0) G.mastUp = (G.mastUp || []).concat(SIM.HERO[h].name + ' MASTERY: ' + ['', 'BRONZE', 'SILVER', 'GOLD'][r1] + '! ' + mastPerkText(h, r1)); }
+const GOLD_TRAIL = ['rgba(245,197,66,0.8)', '#e8a92a', '#ffe08a'];
+function drawMastery() {
+  const u = Math.max(0.7, Math.min(1.25, Math.min(W, H) / 700)); dimCover(SPR.cottage, 0.62);
+  plaque(W / 2 - 230 * u, 14, 460 * u, 52 * u, { wood: '#6b3f2a' }); text('HERO MASTERY', W / 2, 14 + 26 * u, 22 * u);
+  text('KNOCKOUTS WITH A HERO EARN BRONZE (15), SILVER (40) AND GOLD (80)', W / 2, 14 + 68 * u, 12 * u, '#fff1d6', 'center', '800', W - 40);
+  const hs = Object.keys(SIM.HERO); const rh = Math.min(84 * u, (H - 150 * u) / hs.length); const w = Math.min(W - 30, 640 * u);
+  hs.forEach((h, k) => { const y = 100 * u + k * rh; const r = mastRank(h); const n = SAVE.mastery[h] || 0; plaque(W / 2 - w / 2, y, w, rh - 8 * u, { inner: '#f6ead0' });
+    ctx.save(); ctx.translate(W / 2 - w / 2 + 40 * u, y + rh / 2 - 2 * u); drawHero(ctx, h, Math.min(24 * u, rh * 0.3), G.t + k * 0.4, { idle: true }); ctx.restore();
+    text(SIM.HERO[h].name, W / 2 - w / 2 + 80 * u, y + rh * 0.3, 16 * u, INK, 'left'); text(n + ' KNOCKOUTS' + (r < 3 ? '   NEXT AT ' + MAST_AT[r] + ': ' + mastPerkText(h, r + 1) : '   ' + mastPerkText(h, 3)), W / 2 - w / 2 + 80 * u, y + rh * 0.58, 11 * u, '#7a3b3b', 'left', '800', w - 160 * u);
+    for (let j = 1; j <= 3; j++) { const im = SPR['medal_' + j]; if (!im) continue; const mh = Math.min(34 * u, rh * 0.5), mw = mh * im.width / im.height; ctx.save(); if (r < j) { ctx.globalAlpha = 0.3; ctx.filter = 'grayscale(1)'; } ctx.drawImage(im, W / 2 + w / 2 - (4 - j) * (mw + 6 * u) - 6 * u, y + rh / 2 - mh / 2 - 4 * u, mw, mh); ctx.restore(); } });
+  arcadeButton('mastback', 12, 12, Math.round(56 * u), 'dark', (k) => { ctx.beginPath(); ctx.moveTo(k * 0.7, -k); ctx.lineTo(-k * 0.6, 0); ctx.lineTo(k * 0.7, k); ctx.stroke(); }, () => { G.scene = 'cottage'; G.menu = cottageMenu(); sfx('back'); });
+}
+
+// ---------- the daily bounty board (in the cottage) ----------
+const BOUNTIES = [
+  { k: 'goblin', n: 12, text: 'KNOCK OUT 12 GOBLINS', pay: 15, icon: 'foe_goblin_n' }, { k: 'troll', n: 2, text: 'KNOCK OUT 2 TROLLS', pay: 20, icon: 'foe_troll_n' },
+  { k: 'by', n: 6, text: 'KNOCK OUT 6 FOES WITH ', pay: 20, hero: true }, { k: 'washed', n: 4, text: 'WASH 4 FOES DOWN THE RIVER', pay: 20, icon: 'foe_goblin_wet' },
+  { k: 'kegs', n: 5, text: 'BLOW UP 5 KEGS', pay: 15, icon: 'pc_keg' }, { k: 'chest', n: 2, text: 'OPEN 2 TOLL CHESTS', pay: 15, icon: 'chest' },
+  { k: 'trick', n: 3, text: 'LAND 3 TRICK SHOTS', pay: 20, icon: 'stamp_tb' }, { k: 'wins', n: 3, text: 'WIN 3 BRIDGES OR FORTS', pay: 15, icon: 'sign_broken_l' },
+  { k: 'stars3', n: 1, text: 'WIN 3 STARS ON A BRIDGE', pay: 20, icon: 'medal_3' }, { k: 'burn', n: 10, text: 'BURN 10 PIECES', pay: 15, icon: 'hero_wick' },
+  { k: 'combo', n: 1, text: 'CHAIN A x4 COMBO', pay: 20, icon: 'tr_horn' }, { k: 'freed', n: 1, text: 'FREE A CAGED FRIEND', pay: 20, icon: 'hero_puff_cheer' },
+  { k: 'par', n: 1, text: 'BEAT PAR ON A BRIDGE', pay: 20, icon: 'medal_1' }, { k: 'fort', n: 2, text: 'CLEAR 2 GAUNTLET FORTS', pay: 25, icon: 'ic_gauntlet' },
+];
+function bounties() {
+  const day = todayKey(); if (SAVE.bounty && SAVE.bounty.day === day) return SAVE.bounty;
+  let st = 0; for (const ch of day) st = (st * 31 + ch.charCodeAt(0)) >>> 0; const R = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+  const pool = BOUNTIES.slice(); const list = []; while (list.length < 3) { const b = pool.splice(Math.floor(R() * pool.length), 1)[0]; const it = { k: b.k, n: b.n, have: 0 }; if (b.hero) it.h = ['bristle', 'cobble', 'puff', 'wick'][Math.floor(R() * 4)]; list.push(it); }
+  SAVE.bounty = { day, list, bonus: false }; save(); return SAVE.bounty;
+}
+const bountyDef = (it) => BOUNTIES.find((b) => b.k === it.k);
+const bountyText = (it) => bountyDef(it).text + (it.h ? SIM.HERO[it.h].name : '');
+function bountyAdd(k, amt, h) {
+  if (G.replay || G.plain || !amt) return; const B = bounties(); let changed = false;
+  B.list.forEach((it) => { if (it.k !== k || it.have >= it.n || (it.h && it.h !== h)) return; it.have = Math.min(it.n, it.have + amt); changed = true;
+    if (it.have >= it.n) { const pay = bountyDef(it).pay; SAVE.acorns = (SAVE.acorns || 0) + pay; G.bountyNotes = (G.bountyNotes || []).concat('BOUNTY DONE: ' + bountyText(it) + '  +' + pay); G.trickPop = { text: 'BOUNTY DONE!  +' + pay, t: 0 }; sfx('crown'); } });
+  if (!B.bonus && B.list.every((it) => it.have >= it.n)) { B.bonus = true; SAVE.acorns = (SAVE.acorns || 0) + 25; G.bountyNotes = (G.bountyNotes || []).concat('ALL THREE BOUNTIES DONE: +25 ACORNS'); }
+  if (changed) save();
+}
+function drawBoard() {
+  const u = Math.max(0.7, Math.min(1.25, Math.min(W, H) / 700)); dimCover(SPR.cottage, 0.62); const B = bounties();
+  plaque(W / 2 - 230 * u, 14, 460 * u, 52 * u, { wood: '#6b3f2a' }); text('THE BOUNTY BOARD', W / 2, 14 + 26 * u, 22 * u);
+  text('THREE NEW JOBS EVERY DAY. FINISH ALL THREE FOR 25 MORE ACORNS', W / 2, 14 + 68 * u, 12 * u, '#fff1d6', 'center', '800', W - 40);
+  const n = 3; const cw = Math.min(220 * u, (W - 40) / 3.2), ch = Math.min(cw * 1.35, H * 0.52), gap = cw * 0.12, x0 = W / 2 - (cw * n + gap * (n - 1)) / 2, y0 = 100 * u;
+  B.list.forEach((it, i) => { const x = x0 + i * (cw + gap), y = y0 + (i === 1 ? 8 * u : 0); const d = bountyDef(it); const done = it.have >= it.n;
+    ctx.save(); ctx.translate(x + cw / 2, y + ch / 2); ctx.rotate((i - 1) * 0.03); plaque(-cw / 2, -ch / 2, cw, ch, { inner: done ? '#e9f0d0' : '#f6ead0' });
+    const im = it.h ? SPR['hero_' + it.h] : SPR[d.icon]; if (im) { const s = Math.min(cw * 0.5, ch * 0.34), h = s * im.height / im.width; ctx.drawImage(im, -s / 2, -ch / 2 + 16 * u, s, Math.min(h, ch * 0.4)); }
+    const lines = []; let line = ''; ctx.font = font(13 * u); bountyText(it).split(' ').forEach((w2) => { const t2 = line ? line + ' ' + w2 : w2; if (ctx.measureText(t2).width > cw * 0.84 && line) { lines.push(line); line = w2; } else line = t2; }); lines.push(line);
+    lines.forEach((l, j) => text(l, 0, ch * 0.06 + j * 16 * u, 13 * u, INK));
+    const bw = cw * 0.76, by = ch * 0.3; ctx.fillStyle = '#c9b9a3'; ctx.fillRect(-bw / 2, by, bw, 10 * u); ctx.fillStyle = done ? '#6f8a3a' : '#e0a83a'; ctx.fillRect(-bw / 2, by, bw * it.have / it.n, 10 * u); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(-bw / 2, by, bw, 10 * u);
+    const ry = Math.max(by + 30 * u, ch / 2 - 22 * u); text(it.have + ' / ' + it.n, bw / 2, ry + 1, 13 * u, '#7a3b3b', 'right'); acornIcon(-bw / 2 + 10 * u, ry, 10 * u); text('+' + d.pay, -bw / 2 + 24 * u, ry + 1, 14 * u, INK, 'left');
+    if (done) outlinedText('DONE!', 0, -ch * 0.06, 26 * u, '#6f8a3a');
+    ctx.restore(); });
+  const ty = y0 + ch + 30 * u; const tk = Object.keys(TRICKS).map((k) => TRICKS[k][0] + ' ' + (SAVE.tricks[k] || 0));
+  text('TRICK SHOTS LANDED', W / 2, ty, 14 * u, '#f5c542'); text(tk.slice(0, 4).join('   '), W / 2, ty + 20 * u, 11 * u, '#fff1d6', 'center', '800', W - 30); text(tk.slice(4).join('   '), W / 2, ty + 36 * u, 11 * u, '#fff1d6', 'center', '800', W - 30);
+  arcadeButton('boardback', 12, 12, Math.round(56 * u), 'dark', (k) => { ctx.beginPath(); ctx.moveTo(k * 0.7, -k); ctx.lineTo(-k * 0.6, 0); ctx.lineTo(k * 0.7, k); ctx.stroke(); }, () => { G.scene = 'cottage'; G.menu = cottageMenu(); sfx('back'); });
+}
+
+// ---------- the Gauntlet road forks: fort, treasure fort, elite fort, campfire or the pedlar ----------
+const NODES = {
+  fort: { name: 'A FORT', text: 'AN ORDINARY TOLL FORT', icon: 'foe_goblin_n' },
+  chest: { name: 'TREASURE FORT', text: 'TWO TOLL CHESTS: TWO BOON PICKS', icon: 'chest' },
+  elite: { name: 'ELITE FORT', text: 'TOUGHER FOES, A RICH SATCHEL AND +15 ACORNS', icon: 'foe_troll_angry' },
+  camp: { name: 'CAMPFIRE', text: 'REST UP: TWO MORE HEROES JOIN YOU', icon: 'hero_puff_cheer' },
+  pedlar: { name: 'THE PEDLAR', text: 'SPEND ACORNS ON HEROES AND BOON CARDS', icon: 'shop' },
+};
+function openFork(used) {
+  used = used || []; const pool = ['chest', 'elite', 'camp', 'pedlar'].filter((k) => !used.includes(k) && !(k === 'pedlar' && (SAVE.acorns || 0) < 15)); const pick = [];
+  while (pick.length < 2 && pool.length) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  pick.splice(Math.floor(Math.random() * (pick.length + 1)), 0, 'fort'); if (used.includes('camp') || used.includes('pedlar')) { const i2 = pick.findIndex((k) => k === 'camp' || k === 'pedlar'); if (i2 >= 0 && pick.filter((k) => k === 'fort' || k === 'chest' || k === 'elite').length < 2) pick[i2] = !pick.includes('chest') ? 'chest' : 'elite'; }
+  G.fork = { opts: pick, sel: 0, used, t: 0, ped: false }; G.scene = 'fork'; G.menu = null; G.result = null; G.S = null; sfx('tick'); musicPlay('map');
+}
+function forkGo(k) {
+  const R = G.run; const F = G.fork;
+  if (k === 'camp') { const pool = heroPool(); for (let n = 0; n < 2; n++) R.heroes.push(pool[Math.floor(Math.random() * pool.length)]); sfx('chime'); sfx('hop'); G.forkMsg = { text: 'THE CAMPFIRE', sub: 'TWO MORE HEROES JOIN YOU', t: 0 }; openFork(F.used.concat('camp')); return; }
+  if (k === 'pedlar') { F.ped = true; G.menu = ['SPARE HERO  15 ACORNS', 'BOON CARD  25 ACORNS', 'MOVE ON']; G.sel = 0; sfx('tick'); return; }
+  R.node = k; G.gauntletLevel = makeGauntletLevel(); sfx('chime'); startLevel(GAUNTLET, R.heroes.slice());
+}
+function forkPick(item) {
+  const R = G.run; if (item === 'MOVE ON') { openFork(G.fork.used.concat('pedlar')); return; }
+  const cost = item.startsWith('SPARE') ? 15 : 25; if ((SAVE.acorns || 0) < cost) { sfx('back'); G.forkMsg = { text: 'NOT ENOUGH ACORNS', sub: 'YOU HAVE ' + (SAVE.acorns || 0), t: 0 }; return; }
+  SAVE.acorns -= cost; save(); sfx('coin');
+  if (cost === 15) { const pool = heroPool(); R.heroes.push(pool[Math.floor(Math.random() * pool.length)]); G.forkMsg = { text: 'A SPARE HERO JOINS', sub: 'HEROES: ' + R.heroes.length, t: 0 }; }
+  else openBoonPick('pedlar');
+}
+function forkPress(btn) {
+  const F = G.fork; if (G.boonPick) { if (btn === 'left') { G.boonPick.sel = (G.boonPick.sel + 2) % 3; sfx('tick'); } else if (btn === 'right') { G.boonPick.sel = (G.boonPick.sel + 1) % 3; sfx('tick'); } else if (btn === 'a') pickBoon(G.boonPick.sel); else if (btn === 'x') rerollBoons(); return; }
+  if (F.ped) return menuPress(btn);
+  if (btn === 'left' || btn === 'up') { F.sel = (F.sel + F.opts.length - 1) % F.opts.length; sfx('tick'); }
+  else if (btn === 'right' || btn === 'down') { F.sel = (F.sel + 1) % F.opts.length; sfx('tick'); }
+  else if (btn === 'a') forkGo(F.opts[F.sel]);
+  else if (btn === 'b' || btn === 'start') { G.fork = null; toMap(); sfx('back'); }
+}
+function drawFork() {
+  const u = Math.max(0.7, Math.min(1.25, Math.min(W, H) / 700)); const F = G.fork; const R = G.run; F.t += 1 / 60; dimCover(SPR.map, 0.6);
+  plaque(W / 2 - 250 * u, 14, 500 * u, 58 * u, { wood: '#6b3f2a' }); text('THE ROAD FORKS', W / 2, 14 + 22 * u, 24 * u); text('GAUNTLET: ' + R.k + ' FORT' + (R.k === 1 ? '' : 'S') + ' BROKEN   HEROES: ' + R.heroes.length + '   BOONS: ' + (R.boons || []).length, W / 2, 14 + 46 * u, 12 * u, '#7a3b3b', 'center', '800', 480 * u);
+  // the team you carry on with
+  const hs = R.heroes.slice(0, 12); hs.forEach((h, j) => { ctx.save(); ctx.translate(W / 2 + (j - (hs.length - 1) / 2) * 34 * u, 100 * u); drawHero(ctx, h, 13 * u, G.t + j * 0.3, { idle: true }); ctx.restore(); });
+  const n = F.opts.length; const cw = Math.min(200 * u, (W - 50) / (n + 0.4)), ch = Math.min(cw * 1.4, H * 0.5), gap = cw * 0.14, x0 = W / 2 - (cw * n + gap * (n - 1)) / 2, y0 = Math.max(128 * u, H * 0.5 - ch / 2);
+  F.opts.forEach((k, i) => { const N = NODES[k]; const sel = i === F.sel && !F.ped; const kk = clamp((F.t - i * 0.08) / 0.3, 0, 1); const x = x0 + i * (cw + gap), y = y0 + (1 - kk) * 40 * u - (sel ? 10 * u : 0);
+    ctx.save(); ctx.globalAlpha = kk; plaque(x, y, cw, ch, { inner: sel ? '#fff1d6' : '#f3e3c3', sel });
+    const im = SPR['node_' + k] || SPR[N.icon]; if (im) { const s = Math.min(cw * 0.66, ch * 0.42 * im.width / im.height), h = s * im.height / im.width; ctx.drawImage(im, x + cw / 2 - s / 2, y + ch * 0.08 + (ch * 0.42 - h) / 2, s, h); }
+    text(N.name, x + cw / 2, y + ch * 0.6, 15 * u, INK, 'center', '800', cw * 0.9); let line = '', ly = y + ch * 0.72; ctx.font = font(11 * u);
+    N.text.split(' ').forEach((w2) => { const t2 = line ? line + ' ' + w2 : w2; if (ctx.measureText(t2).width > cw * 0.84 && line) { text(line, x + cw / 2, ly, 11 * u, '#5a3a3a'); ly += 14 * u; line = w2; } else line = t2; }); if (line) text(line, x + cw / 2, ly, 11 * u, '#5a3a3a');
+    ctx.restore(); G.buttons.push({ id: 'node' + i, x, y, w: cw, h: ch, fn: () => { if (G.fork.ped || G.boonPick) return; if (G.fork.sel === i || IS_TOUCH) forkGo(k); else { G.fork.sel = i; sfx('tick'); } } }); });
+  text(IS_TOUCH ? 'TAP A ROAD' : PAD.used ? 'LEFT / RIGHT, A TO TAKE THAT ROAD, B TO END THE RUN' : 'LEFT / RIGHT AND SPACE, OR CLICK. ESC ENDS THE RUN', W / 2, Math.min(H - 14 * u, y0 + ch + 24 * u), 13 * u, '#fff1d6');
+  if (G.forkMsg) { const M = G.forkMsg; M.t += 1 / 60; if (M.t > 2.6) G.forkMsg = null; else { ctx.globalAlpha = Math.min(1, M.t * 4, (2.6 - M.t) * 2); plaque(W / 2 - 220 * u, H * 0.3 - 40 * u, 440 * u, 80 * u); text(M.text, W / 2, H * 0.3 - 8 * u, 22 * u); text(M.sub, W / 2, H * 0.3 + 20 * u, 13 * u, '#7a3b3b', 'center', '800', 420 * u); ctx.globalAlpha = 1; } }
+  if (F.ped && !G.boonPick) { ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.fillRect(0, 0, W, H); const im = SPR.shop; let top = H * 0.36; if (im) { const h = Math.min(H * 0.28, 220 * u), w = h * im.width / im.height; ctx.drawImage(im, W / 2 - w / 2, H * 0.04, w, h); top = H * 0.04 + h + 70 * u; }
+    acornIcon(W / 2 - 60 * u, top - 50 * u, 14 * u); outlinedText(String(SAVE.acorns || 0) + ' ACORNS', W / 2 - 40 * u, top - 49 * u, 17 * u, '#fff8ec', 'left'); drawMenu(G.menu, W / 2, top, u * 0.9); }
+  if (G.boonPick) drawBoonPick(u);
+  arcadeButton('forkback', 12, 12, Math.round(56 * u), 'dark', (k) => { ctx.beginPath(); ctx.moveTo(k * 0.7, -k); ctx.lineTo(-k * 0.6, 0); ctx.lineTo(k * 0.7, k); ctx.stroke(); }, () => { if (G.fork && G.fork.ped) { G.fork.ped = false; G.menu = null; } else forkPress('b'); });
+}
+
+// ---------- Tollmaw's revenge: now and then the trolls retake a bridge you have broken ----------
+function maybeRetake(i) {
+  if (SAVE.retaken || special(i)) return; const beaten = LEVELS.map((l, j) => j).filter((j) => (SAVE.stars[j] || 0) > 0 && j !== i);
+  if (beaten.length < 3 || Math.random() > 0.3) return; const j = beaten[Math.floor(Math.random() * beaten.length)]; SAVE.retaken = { i: j }; G.retakeMsg = { i: j, t: 0 };
+}
+const isRetaken = (i) => SAVE.retaken && SAVE.retaken.i === i;
+function drawRetaken(p, i, u, r) { if (!isRetaken(i)) return; const pk = (G.t * 0.9) % 1; ctx.strokeStyle = 'rgba(200,60,40,' + (1 - pk) * 0.9 + ')'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.ellipse(p[0], p[1] + r * 0.3, r * (1.2 + pk * 0.6), r * (0.6 + pk * 0.3), 0, 0, 7); ctx.stroke();
+  const im = SPR.map_maw_0 || SPR.foe_troll_angry; if (im) { const h = r * 1.5, w = h * im.width / im.height, hop = Math.abs(Math.sin(G.t * 4)) * 4 * u; ctx.drawImage(im, p[0] + r * 0.3, p[1] - r * 1.7 - hop, w, h); } outlinedText('RETAKEN!', p[0], p[1] - r * 1.9, 12 * u, '#ffb59a'); }
+function drawRetakeMsg(u) { const M = G.retakeMsg; if (!M) return; M.t += 1 / 60; if (M.t > 4) { G.retakeMsg = null; return; } ctx.globalAlpha = Math.min(1, M.t * 3, (4 - M.t) * 2); plaque(W / 2 - 250 * u, H * 0.22, 500 * u, 64 * u, { inner: '#fff1d6' }); text('THE TROLLS RETOOK ' + LEVELS[M.i].name.toUpperCase() + '!', W / 2, H * 0.22 + 22 * u, 17 * u, '#a0452e', 'center', '800', 480 * u); text('WIN IT BACK FOR DOUBLE ACORNS', W / 2, H * 0.22 + 46 * u, 12 * u, INK); ctx.globalAlpha = 1; }
+
+// ---------- the best shot of the bridge, replayed: the run is played again from the start, step for step ----------
+function recLog(e) { if (G.rec && G.S && !G.replay) G.rec.log.push(Object.assign({ n: G.S.n }, e)); }
+function bestShot() { if (!G.rec) return null; let best = null; G.rec.shots.forEach((s) => { if (s.kos > 0 && (!best || s.kos > best.kos || (s.kos === best.kos && s.sc > best.sc))) best = s; }); return best; }
+function startReplay() {
+  const sh = bestShot(); if (!sh || !G.rec) return; const S2 = SIM.create(G.rec.lv, G.rec.opts); const real = G.S;
+  G.rp = { S2, real, sh, li: 0, ff: true, end: sh.n1 + 75, acc: 0, fx: G.fx, trail: G.trail, last: G.lastShotTrail }; G.scene = 'replay'; G.replay = true; G.menu = null;
+}
+function rpApply(S2) { const L = G.rec.log; const R = G.rp; while (R.li < L.length && L[R.li].n === S2.n) { const e = L[R.li++];
+  if (e.a === 'L') { S2.queue.unshift(e.type); SIM.launch(S2, e.v); } else if (e.a === 'P') SIM.ability(S2); else if (e.a === 'R') SIM.rebuildOne(S2); else if (e.a === 'B') SIM.applyBoon(S2, e.id, false, e.tier); } }
+function updateReplay(dt) {
+  const R = G.rp; if (!R) return; const S2 = R.S2;
+  if (R.ff) { for (let i = 0; i < 600 && S2.n < R.sh.n0; i++) { rpApply(S2); SIM.step(S2); S2.events.length = 0; }
+    if (S2.n >= R.sh.n0) { R.ff = false; R.k0 = S2.kills; G.S = S2; G.fx = []; G.trail = []; G.lastShotTrail = []; G.slow = 0; G.zoomK = 1; G.focus = null; } return; }
+  R.acc += 0.75; while (R.acc >= 1) { R.acc -= 1; rpApply(S2); SIM.step(S2); } handleEvents(); updateFx(dt);
+  if (S2.flying[0]) { const p = S2.flying[0].getPosition(); const l = G.trail[G.trail.length - 1]; if (!l || Math.hypot(l[0] - p.x, l[1] - p.y) > 0.7) G.trail.push([p.x, p.y]); }
+  updateCamera(dt); if (S2.n >= R.end) endReplay();
+}
+function endReplay() { const R = G.rp; if (!R) return; G.lastReplay = { kos: R.S2.kills - (R.k0 || 0), want: R.sh.kos }; G.S = R.real; G.fx = R.fx; G.trail = R.trail; G.lastShotTrail = R.last; G.rp = null; G.replay = false; G.scene = 'play'; G.menu = (G.resultMenu || ['RIVER MAP']).slice(); G.sel = 0; }
+function drawReplayHUD(u) {
+  const R = G.rp; const bar = Math.min(60 * u, H * 0.1); ctx.fillStyle = '#140a14'; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
+  if (R && R.ff) { ctx.fillStyle = 'rgba(20,10,20,0.7)'; ctx.fillRect(0, 0, W, H); outlinedText('WINDING BACK THE FILM...', W / 2, H / 2, 22 * u, '#fff1d6'); return; }
+  outlinedText('BEST SHOT', 20 * u, bar / 2, 20 * u, '#f5c542', 'left'); if (R) text(R.sh.kos + ' KNOCKOUT' + (R.sh.kos > 1 ? 'S' : '') + '   +' + R.sh.sc.toLocaleString('en-GB'), W / 2, H - bar / 2, 16 * u, '#fff1d6');
+  if (Math.sin(G.t * 5) > 0) { ctx.fillStyle = '#c8452e'; ctx.beginPath(); ctx.arc(W - 120 * u, bar / 2, 7 * u, 0, 7); ctx.fill(); } text('REPLAY', W - 106 * u, bar / 2 + 1, 15 * u, '#fff1d6', 'left');
+  G.buttons.push({ id: 'rpskip', x: 0, y: 0, w: W, h: H, fn: () => endReplay() });
+}
+
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.3';
+const VERSION = 'v3.4';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -996,9 +1322,9 @@ const ease = (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 
 // ---------- save ----------
 const SAVE_KEY = 'tollbreakers_v1';
-let SAVE = { stars: [], best: [], sound: true, music: true, acorns: 0, boosts: {}, daily: {}, seenIntro: false, up: {}, jobs: {}, chests: {}, hats: [], hat: null, weekly: {}, gauntlet: { n: 0, score: 0 }, stat: { maxCombo: 0, weeklyWins: 0 }, cardsSeen: {} };
+let SAVE = { stars: [], best: [], sound: true, music: true, acorns: 0, boosts: {}, daily: {}, seenIntro: false, up: {}, jobs: {}, chests: {}, hats: [], hat: null, weekly: {}, gauntlet: { n: 0, score: 0 }, stat: { maxCombo: 0, weeklyWins: 0 }, cardsSeen: {}, mastery: {}, tricks: {}, par: {}, bounty: null, retaken: null };
 try { Object.assign(SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* first run */ }
-['up', 'jobs', 'chests', 'weekly', 'cardsSeen'].forEach((k) => { if (!SAVE[k] || typeof SAVE[k] !== 'object') SAVE[k] = {}; }); if (!Array.isArray(SAVE.hats)) SAVE.hats = []; SAVE.gauntlet = SAVE.gauntlet || { n: 0, score: 0 }; SAVE.stat = SAVE.stat || { maxCombo: 0, weeklyWins: 0 };
+['up', 'jobs', 'chests', 'weekly', 'cardsSeen', 'mastery', 'tricks', 'par'].forEach((k) => { if (!SAVE[k] || typeof SAVE[k] !== 'object') SAVE[k] = {}; }); if (!Array.isArray(SAVE.hats)) SAVE.hats = []; SAVE.gauntlet = SAVE.gauntlet || { n: 0, score: 0 }; SAVE.stat = SAVE.stat || { maxCombo: 0, weeklyWins: 0 };
 let HAT_ON = SAVE.hat || null;
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }
 // star gates: the road into each new area opens once you hold enough stars
@@ -1031,7 +1357,7 @@ function weekKey() { const d = new Date(); const t = new Date(Date.UTC(d.getFull
 function standing(make) { for (let t = 0; t < 14; t++) { const lv = make(t); const S = SIM.create(lv); const p0 = S.pieces.length, f0 = S.foes.length; for (let k = 0; k < 240; k++) SIM.step(S); if (S.pieces.length === p0 && SIM.foesLeft(S) === f0) return lv; } return make(0); }
 function makeWeeklyLevel() { const w = weekKey(); return standing((t) => LEVELS.weekly(w.n + t * 53)); }
 function heroPool() { return ['bristle', 'cobble', 'puff', 'wick'].concat((SAVE.stars[5] || 0) > 0 ? ['thistle'] : []); }
-function makeGauntletLevel() { const R = G.run; return standing((t) => LEVELS.gauntlet(R.seed + t * 911, R.k, R.heroes.slice())); }
+function makeGauntletLevel() { const R = G.run; return standing((t) => LEVELS.gauntlet(R.seed + t * 911, R.k, R.heroes.slice(), R.node)); }
 function todayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function makeDailyLevel() { // the same fort for everyone today; reroll quietly if a layout would not stand on its own
   const d = new Date(); const base = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
@@ -1051,7 +1377,7 @@ const G = {
   menu: null, sel: 0, mapSel: 0, result: null, endT: 0, hop: 0, lastShotTrail: [], trail: [], banner: null, hint: 0,
   backdrops: {}, grain: null, vign: null, buttons: [], pressed: null,
 };
-window.__tb = { G, SIM, LEVELS };
+window.__tb = { G, SIM, LEVELS }; G.plain = params.has('plain'); // ?plain: the bridges exactly as the level proof plays them (no cages, rock lobbers or boon picks)
 
 // ---------- sizing ----------
 function resize() {
@@ -1067,18 +1393,22 @@ const needsTeam = (i) => (i >= 6 || i === WEEKLY) && !params.has('level');
 function startLevel(i, team) { G.mapChecked = false;
   if (!team && needsTeam(i)) { openTeam(i); return; }
   G.li = i; let lv = levelAt(i); if (team) lv = Object.assign({}, lv, { heroes: team }); G.lastTeam = team || null; const B = SAVE.boosts || {}; G.boostsOn = Object.assign({}, B); SAVE.boosts = {}; save(); // shop boosts last one bridge
-  G.S = SIM.create(lv, { speedK: B.pull ? 1.12 : 1, up: SAVE.up, boons: i === GAUNTLET && G.run ? G.run.boons || [] : [] }); G.boonPick = null; G.boonDue = null; if (B.hero) G.S.queue.push('bristle'); G.idleAim = 0; G.forceStep = 0; G.stamp = null; G.newCard = null;
+  const cage = !G.plain && lv.cage && !special(i) ? Object.assign({}, lv.cage, { hold: heroPool()[Math.floor(Math.random() * heroPool().length)] }) : null; if (cage) lv = Object.assign({}, lv, { right: Math.max(lv.right, cage.x + 2.5) });
+  const opts = { speedK: B.pull ? 1.12 : 1, up: SAVE.up, boons: i === GAUNTLET && G.run ? G.run.boons || [] : [], mast: G.plain ? {} : mastOpts(), cage, hold: heroPool()[Math.floor(Math.random() * heroPool().length)] };
+  G.S = SIM.create(lv, opts); G.rec = { lv, opts, log: [], shots: [] }; G.shot = null; G.mastUp = []; G.bountyNotes = []; G.trickPop = null; G.revenge = isRetaken(i); setupFoes(G.S, i);
+  G.boonPick = null; G.boonDue = null; if (B.hero) G.S.queue.push('bristle'); G.idleAim = 0; G.forceStep = 0; G.stamp = null; G.newCard = null;
   G.scene = 'play'; G.fx = []; G.trail = []; G.lastShotTrail = []; G.slow = 0; G.zoomK = 1; G.leaves = []; G.taunt = 0; G.shotScore = null;
   G.result = null; G.endT = 0; G.look = false; G.hop = 1; G.aim.drag = false; G.aim.pull = null; G.aim.ang = 30; G.aim.pow = 0.85;
   fitCamera(true); G.cam.x = G.camMax; G.introT = 1.6; // start looking at the fort, then glide back to the sling
   G.banner = { text: lv.name.toUpperCase(), sub: i === WEEKLY ? TWIST[lv.twist] || bridgeLabel(i) : bridgeLabel(i), goal: i === GAUNTLET ? 'HEROES CARRY ON TO THE NEXT FORT' : lv.goal ? '3RD STAR: ' + GOALS[lv.goal.k](lv.goal) : '', t: 0 };
+  if (G.revenge) G.banner = { text: 'TOLLMAW\'S REVENGE!', sub: 'THE TROLLS RETOOK ' + lv.name.toUpperCase() + '. WIN IT BACK FOR DOUBLE ACORNS', t: 0 };
   G.hint = lv.tip ? 7 : 0; musicPlay(lv.boss ? 'boss' : 'area' + lv.area);
   if (lv.wind) sfx('wind');
 }
 const bridgeLabel = (i) => i === DAILY ? 'DAILY BRIDGE ' + todayKey() : i === WEEKLY ? 'WEEKLY TOLLMAW ' + weekKey().key : i === GAUNTLET ? 'GAUNTLET: FORT ' + (G.run.k + 1) : 'BRIDGE ' + (LEVELS[i].area + 1) + '-' + (i % 3 + 1);
 const shortLabel = (i) => i === DAILY ? 'DAILY' : i === WEEKLY ? 'WEEKLY' : i === GAUNTLET ? 'FORT ' + (G.run.k + 1) : 'BRIDGE ' + (LEVELS[i].area + 1) + '-' + (i % 3 + 1);
 function fitCamera(snap) {
-  const lv = levelAt(G.li); const span = lv.right - lv.left;
+  const lv = G.S ? G.S.level : levelAt(G.li); const span = lv.right - lv.left;
   const VH = clamp(Math.min(H / 52, (span + 2) / (W / H)), 10.5, 15); // close enough to see faces; the camera pans to the fort
   G.VH = VH; G.cam.z = H / VH; G.cam.yb = -VH * 0.14; G.viewW = W / G.cam.z;
   G.camMin = lv.left; G.camMax = Math.max(lv.left, lv.right - G.viewW);
@@ -1093,9 +1423,9 @@ function aimPull() { // pull vector (from rest point back to the pouch) from ang
 function canAim() { return G.scene === 'play' && G.S && G.S.state === 'aim' && G.S.queue.length && G.hop <= 0 && !G.result && G.introT <= 0; }
 function fire() {
   if (!canAim()) return; const p = aimPull(); const l = Math.hypot(p.x, p.y); if (l < 0.45) { G.aim.pull = null; return; }
-  const v = SIM.launchVel(p); G.idleAim = 0; G.shotScore = G.S.score; SIM.launch(G.S, v); G.aim.pull = null; G.hint = Math.min(G.hint, 0.5); G.aim.drag = false; G.lastShotTrail = G.trail; G.trail = []; G.look = false; G.flyT = 0;
+  const v = SIM.launchVel(p); G.idleAim = 0; G.shotScore = G.S.score; shotStart(); recLog({ a: 'L', v, type: G.S.queue[0] }); SIM.launch(G.S, v); G.aim.pull = null; G.hint = Math.min(G.hint, 0.5); G.aim.drag = false; G.lastShotTrail = G.trail; G.trail = []; G.look = false; G.flyT = 0;
 }
-function usePower() { if (G.S && G.S.state === 'fly' && SIM.ability(G.S)) return true; return false; }
+function usePower() { if (G.S && G.S.state === 'fly' && !G.replay) { const n = G.S.n; if (SIM.ability(G.S)) { if (G.rec) G.rec.log.push({ n, a: 'P' }); return true; } } return false; }
 function swapHero(to) { // pick who goes next
   const S = G.S; if (!S || S.state !== 'aim' || S.queue.length < 2 || G.result || G.hop > 0.5) return; const q = S.queue;
   if (to === 'next') q.push(q.shift()); else if (to === 'prev') q.unshift(q.pop()); else if (to > 0 && to < q.length) q.unshift(q.splice(to, 1)[0]); else return;
@@ -1104,7 +1434,7 @@ function swapHero(to) { // pick who goes next
 
 function updatePlay(dt) {
   const S = G.S; if (!S) return;
-  if (G.boonDue && G.t > G.boonDue && !G.result) { G.boonDue = null; openBoonPick(); } if (G.boonPick) return; // the world waits while you choose
+  if (G.boonDue && G.t > G.boonDue && !G.result) { G.boonDue = null; openBoonPick(G.boonSrc); } if (G.boonPick) return; // the world waits while you choose
   if (G.introT > 0) { G.introT -= dt; }
   if (G.hop > 0) G.hop -= dt * 2.2; G.inPouchT = G.hop > 0 ? 0 : (G.inPouchT || 0) + dt; G.calmT = G.S && G.S.state === 'aim' && !G.aim.drag ? (G.calmT || 0) + dt : 0;
   if (G.taunt > 0) G.taunt -= dt;
@@ -1114,15 +1444,16 @@ function updatePlay(dt) {
     if (G.slow > 0) G.slow -= dt;
     // troll rebuilds: dawdle on the sling and a goblin patches the fort back up (from the second area on, three patches at most)
     const rb = (S.level.area >= 1 || special(G.li)) && S.rebuilt < 3 && canAim() && SIM.foesLeft(S) && S.used > 0;
-    if (rb) { G.idleAim += dt; if (G.idleAim > 6 && G.idleAim - dt <= 6) { G.warnT = 2.4; sfx('goblin', G.cam.x + G.viewW * 0.8); } if (G.idleAim > 10) { G.idleAim = 0; if (SIM.rebuildOne(S)) G.forceStep = 1.6; } }
+    if (rb) { G.idleAim += dt; if (G.idleAim > 6 && G.idleAim - dt <= 6) { G.warnT = 2.4; sfx('goblin', G.cam.x + G.viewW * 0.8); } if (G.idleAim > 10) { G.idleAim = 0; const n0 = S.n; if (SIM.rebuildOne(S)) { G.forceStep = 1.6; if (G.rec) G.rec.log.push({ n: n0, a: 'R' }); } } }
     if (G.warnT > 0) G.warnT -= dt; if (G.forceStep > 0) G.forceStep -= dt;
     if (!SIM.idle(S) || S.rafts.length || G.forceStep > 0) { while (G.slowAcc >= 1) { G.slowAcc -= 1; SIM.step(S, 1 / 60); if (dt > 1 / 40 && S.state !== 'aim' && G.slow <= 0) SIM.step(S, 1 / 60); } } else G.slowAcc = 0; // catch up a little on slow frames
-    if (S.state === 'fly') { G.flyT = (G.flyT || 0) + 1 / 60; if (G.flyT >= 14) S.state = 'settle'; }
+    if (S.state === 'fly') { G.flyT = (G.flyT || 0) + 1 / 60; if (G.flyT >= 14) S.state = 'settle'; shotTick(); }
+    updateRock(dt);
     const left = SIM.foesLeft(S);
-    if (!left) { G.endT += dt; if (G.endT > 1.4) endLevel(true); }
+    if (!left) { G.endT += dt; if (G.endT > 1.4) { shotEnd(); endLevel(true); } }
     else if (S.state === 'settle') {
-      if (!S.queue.length) { G.endT += dt; if (G.endT > 1.2) endLevel(false); }
-      else { S.state = 'aim'; G.hop = 1; sfx('hop'); if (G.shotKills != null && S.kills === G.shotKills && SIM.foesLeft(S)) { G.laughT = G.t; sfx('goblin', G.cam.x + G.viewW * 0.8); } G.shotKills = null; if (G.shotScore != null && S.score - G.shotScore < 600 && S.foes.some((b) => { const u = b.getUserData(); return !u.dead && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw'); })) { G.taunt = 2.6; sfx('grunt', G.cam.x + G.viewW * 0.8); } G.shotScore = null; }
+      if (!S.queue.length) { G.endT += dt; if (G.endT > 1.2) { shotEnd(); endLevel(false); } }
+      else { S.state = 'aim'; G.hop = 1; sfx('hop'); shotEnd(); lobberTurn(); if (G.shotKills != null && S.kills === G.shotKills && SIM.foesLeft(S)) { G.laughT = G.t; sfx('goblin', G.cam.x + G.viewW * 0.8); } G.shotKills = null; if (G.shotScore != null && S.score - G.shotScore < 600 && S.foes.some((b) => { const u = b.getUserData(); return !u.dead && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw'); })) { G.taunt = 2.6; sfx('grunt', G.cam.x + G.viewW * 0.8); } G.shotScore = null; }
     }
   }
   handleEvents();
@@ -1152,7 +1483,13 @@ function endLevel(won) {
   if (G.result) return; const S = G.S; const spare = S.queue.length; const lv = S.level; const i = G.li;
   let stars = 0, bonus = 0; const got = [won, won && spare >= 1, won && goalMet(lv.goal, S)];
   if (won) { bonus = spare * 10000; S.score += bonus; stars = got.filter(Boolean).length; }
+  if (won && S.queue.length === 0 && S.used > 1) { G.shot = { tricks: [] }; trick('gasp', 0, 3); }
+  if (won && S.used === 1 && S.foeCount >= 3) { G.shot = { tricks: [] }; trick('one', 0, 3); } G.shot = null;
   let earned = S.acorns + (won ? stars * 3 : 0); const notes = [];
+  if (!G.plain) { if (won) bountyAdd('wins', 1); if (won && stars === 3 && !special(i)) bountyAdd('stars3', 1); bountyAdd('burn', S.stat.burned); if (won && i === GAUNTLET) bountyAdd('fort', 1); }
+  if (won && lv.par && !special(i)) { const ok = S.used <= lv.par; notes.push(ok ? 'PAR ' + lv.par + ': YOU USED ' + S.used + '. GOLD STAMP!' : 'PAR ' + lv.par + ' (YOU USED ' + S.used + ')'); if (ok) { if (!SAVE.par[i]) earned += 5; SAVE.par[i] = true; bountyAdd('par', 1); } }
+  if (won && G.revenge) { earned *= 2; SAVE.retaken = null; notes.push('BRIDGE WON BACK! DOUBLE ACORNS'); } else if (won && !G.plain) maybeRetake(i);
+  if (won && i === GAUNTLET && G.run && G.run.node === 'elite') { earned += 15; notes.push('ELITE FORT BROKEN: +15 ACORNS'); }
   SAVE.stat.maxCombo = Math.max(SAVE.stat.maxCombo || 0, S.maxCombo);
   // side jobs and the bridge card
   let jobs = null;
@@ -1162,19 +1499,21 @@ function endLevel(won) {
   if (i === WEEKLY) { const k = weekKey().key; const first = won && !SAVE.weekly[k]; SAVE.weekly[k] = Math.max(SAVE.weekly[k] || 0, won ? S.score : 0); if (first) { earned += 30; SAVE.stat.weeklyWins = (SAVE.stat.weeklyWins || 0) + 1; notes.push('WEEKLY PRIZE: +30 ACORNS'); } }
   let menu;
   if (i === GAUNTLET) { const R = G.run; R.score += won ? S.score : 0;
-    if (won) { R.k++; const fresh = 2 + (R.k % 3 === 0 ? 1 : 0); R.heroes = S.queue.slice(); for (let n = 0; n < fresh; n++) R.heroes.push(heroPool()[Math.floor(Math.random() * heroPool().length)]); notes.push(fresh > 2 ? 'THREE FRESH HEROES JOIN YOU!' : 'TWO FRESH HEROES JOIN YOU'); menu = ['NEXT FORT', 'END RUN']; }
+    if (won) { R.k++; const fresh = 2 + (R.k % 3 === 0 ? 1 : 0); R.heroes = S.queue.slice(); for (let n = 0; n < fresh; n++) R.heroes.push(heroPool()[Math.floor(Math.random() * heroPool().length)]); notes.push(fresh > 2 ? 'THREE FRESH HEROES JOIN YOU!' : 'TWO FRESH HEROES JOIN YOU'); menu = [G.plain ? 'NEXT FORT' : 'CHOOSE YOUR ROAD', 'END RUN']; }
     else { notes.push('RUN OVER: ' + R.k + ' FORT' + (R.k === 1 ? '' : 'S') + ', ' + R.score.toLocaleString('en-GB')); menu = ['NEW RUN', 'RIVER MAP']; }
     if (R.k > (SAVE.gauntlet.n || 0) || (R.k === SAVE.gauntlet.n && R.score > (SAVE.gauntlet.score || 0))) { SAVE.gauntlet = { n: R.k, score: R.score }; if (!won || R.k > 0) notes.push('BEST GAUNTLET RUN!'); } }
+  (G.mastUp || []).forEach((m) => notes.push(m)); (G.bountyNotes || []).forEach((m) => notes.push(m)); G.mastUp = []; G.bountyNotes = []; if (notes.length > 4) notes.splice(4);
   SAVE.acorns = (SAVE.acorns || 0) + earned;
   save(); sfx(won ? 'win' : 'lose');
   G.result = { won, stars, got, bonus, t: 0, score: S.score, shown: 0, acorns: earned, goal: lv.goal ? GOALS[lv.goal.k](lv.goal) : '', jobs, notes, gauntlet: i === GAUNTLET };
   G.menu = menu || (won ? (!special(i) && i < LEVELS.length - 1 && unlocked(i + 1) ? ['NEXT BRIDGE', 'TRY AGAIN', 'RIVER MAP'] : ['RIVER MAP', 'TRY AGAIN']) : ['TRY AGAIN', 'RIVER MAP']);
+  if (!G.plain && bestShot()) G.menu.splice(Math.min(1, G.menu.length), 0, 'WATCH BEST SHOT'); G.resultMenu = G.menu.slice();
   G.sel = 0;
 }
 
 // ---------- effects ----------
-const CHIP_COL = { wood: ['#b8763d', '#8a5530'], stone: ['#a9a6b0', '#77738a'], reed: ['#b8b45a', '#8f8a3a'], keg: ['#a0452e', '#5a5a66'], foe: ['#f5c542'], ice: ['#d8f0fa', '#9fcfe6'], moss: ['#8f9a6a', '#6b7f3a'], hay: ['#e3c25a', '#b8923a'], rope: ['#b89a6a', '#8a6a42'], sign: ['#c8955a', '#8a5530'], chest: ['#a0612e', '#e0a83a'] };
-const CHIP_SPR = { chest: 'wood', wood: 'wood', reed: 'wood', keg: 'wood', rope: 'wood', sign: 'wood', stone: 'stone', moss: 'stone', ice: 'ice', hay: 'hay' };
+const CHIP_COL = { wood: ['#b8763d', '#8a5530'], stone: ['#a9a6b0', '#77738a'], reed: ['#b8b45a', '#8f8a3a'], keg: ['#a0452e', '#5a5a66'], foe: ['#f5c542'], ice: ['#d8f0fa', '#9fcfe6'], moss: ['#8f9a6a', '#6b7f3a'], hay: ['#e3c25a', '#b8923a'], rope: ['#b89a6a', '#8a6a42'], sign: ['#c8955a', '#8a5530'], chest: ['#a0612e', '#e0a83a'], cage: ['#b8763d', '#8a5530'] };
+const CHIP_SPR = { chest: 'wood', cage: 'wood', wood: 'wood', reed: 'wood', keg: 'wood', rope: 'wood', sign: 'wood', stone: 'stone', moss: 'stone', ice: 'ice', hay: 'hay' };
 function addFx(f) { if (G.fx.length < 400) G.fx.push(Object.assign({ t: 0, vx: 0, vy: 0, rot: 0, vr: 0 }, f)); }
 function goldStars(x, y, n, spread) { for (let i = 0; i < n; i++) addFx({ k: 'star', x, y, vx: (Math.random() - 0.5) * spread, vy: 2 + Math.random() * spread, life: 0.6 + Math.random() * 0.3, s: 0.16 + Math.random() * 0.1, vr: (Math.random() - 0.5) * 10 }); }
 function popText(x, y, text, big) { addFx({ k: 'text', x, y, vy: 1.2, life: 1.1, text, big }); }
@@ -1185,7 +1524,8 @@ function handleEvents() {
       if (e.foe) sfx(e.foe === 'troll' || e.foe === 'tollmaw' || e.foe === 'mossback' ? 'grunt' : 'ouch', e.x); else sfx(e.m === 'stone' ? 'stone' : e.m === 'reed' ? 'reed' : 'wood', e.x, e.k);
       if (e.k > 3) goldStars(e.x, e.y, Math.min(3, 1 + Math.floor(e.k / 6)), 3);
     } else if (e.e === 'break') {
-      if (e.how === 'sink') return;
+      if (e.how === 'sink') return; if (!G.replay) { shotBreak(e); if (e.m === 'keg') bountyAdd('kegs', 1); }
+      if (e.m === 'cage') { for (let i = 0; i < 6; i++) addFx({ k: 'smoke', x: e.x, y: e.y, vx: (Math.random() - 0.5) * 2, vy: 1, life: 0.8, s: 0.4, col: '#efe4f0' }); }
       sfx(e.m === 'stone' || e.m === 'moss' ? 'crumble' : e.m === 'reed' || e.m === 'hay' ? 'reed' : e.m === 'ice' ? 'ice' : e.m === 'rope' ? 'rope' : 'crack', e.x, 8);
       const cols = CHIP_COL[e.m]; const n = Math.min(12, 4 + Math.round((e.hw * e.hh) * 10));
       for (let i = 0; i < n; i++) addFx({ k: 'chip', im: 'fx_chip_' + (CHIP_SPR[e.m] || 'wood') + '_' + (i % 3), x: e.x + (Math.random() - 0.5) * e.hw * 2, y: e.y + (Math.random() - 0.5) * e.hh * 2, vx: (Math.random() - 0.5) * 5, vy: Math.random() * 5, life: 1.2, s: 0.08 + Math.random() * 0.14, col: cols[i % cols.length], vr: (Math.random() - 0.5) * 12, g: true });
@@ -1193,6 +1533,9 @@ function handleEvents() {
       popText(e.x, e.y + 0.3, '+' + SIM.MAT[e.m].score, false);
     } else if (e.e === 'foe') {
       G.react = { k: 'cheer', t: G.t, until: G.t + 1.3 };
+      if (!G.replay) { shotFoeKO(e); bountyAdd(e.t === 'goblin' ? 'goblin' : e.t === 'troll' || e.t === 'tollmaw' ? 'troll' : 'none', 1); if (G.shot) bountyAdd('by', 1, G.shot.type); if (e.how === 'washed') bountyAdd('washed', 1);
+        if (e.sat && !G.plain && !G.noBoons) { G.boonDue = G.t + 0.7; G.boonSrc = 'satchel'; popText(e.x, e.y + e.r + 1.0, 'SATCHEL!', true); sfx('coin', e.x); }
+        if (e.lob) popText(e.x, e.y + e.r + 1.0, 'NO MORE ROCKS!', true); }
       S.foes.forEach((o) => { const ou = o.getUserData(); if (ou.dead) return; const q = o.getPosition(); if (Math.hypot(q.x - e.x, q.y - e.y) < 4.5) ou.gaspT = G.t; });
       sfx(e.t === 'imp' ? 'imp' : e.t === 'goblin' ? 'goblin' : 'troll', e.x); sfx('poof', e.x); if (SIM.foesLeft(G.S) === 0) G.lastKO = { x: e.x, y: e.y, t: 0 };
       if (Math.random() < 0.5 || SIM.foesLeft(G.S) === 0) { G.birdsT = 0.01; sfx('birds'); } // the birds in the trees take off
@@ -1216,9 +1559,12 @@ function handleEvents() {
       const fb = S.flying[0], lv2 = fb ? fb.getLinearVelocity() : { x: 1, y: 0.4 }, ll = Math.hypot(lv2.x, lv2.y) || 1; G.recoil = { t: G.t, dx: lv2.x / ll, dy: lv2.y / ll };
       for (let i = 0; i < 2; i++) addFx({ k: 'leaf', x: (Math.random() - 0.5) * 1.8, y: 3.0 + Math.random() * 0.4, vx: (Math.random() - 0.3) * 1.2, vy: 0.6, life: 2.2, s: 0.2, vr: (Math.random() - 0.5) * 4, v: Math.floor(Math.random() * 6) }); }
     else if (e.e === 'splash') { if (e.hero) G.react = { k: 'cover', t: G.t, until: G.t + 1.1 }; sfx('splash', e.x); for (let i = 0; i < 6; i++) addFx({ k: 'drop', v: i % 3, x: e.x + (Math.random() - 0.5) * e.s, y: e.y, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 0.8, s: 0.12 + Math.random() * 0.1, g: true, wet: true }); addFx({ k: 'ring', x: e.x, y: e.y, life: 1.2, s: Math.max(0.6, e.s * 1.6) }); }
-    else if (e.e === 'chest') { if (!G.noBoons) G.boonDue = G.t + 0.7; sfx('coin', e.x); sfx('crown', e.x); addFx({ k: 'chest', x: e.x, y: e.y, life: 1.6, s: 0.9 }); for (let n = 0; n < 6; n++) addFx({ k: 'acorn', x: e.x, y: e.y, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 2.5, life: 1.1, s: 0.26, g: true }); goldStars(e.x, e.y, 4, 4);
+    else if (e.e === 'freed') { sfx('chime'); sfx('yell_' + e.hold); goldStars(e.x, e.y, 6, 4); popText(e.x, e.y + 1.2, SIM.HERO[e.hold].name + ' IS FREE!', true); addFx({ k: 'freed', x: e.x, y: e.y, vx: -5.5, vy: 7, life: 1.6, t2: e.hold, s: SIM.HERO[e.hold].r }); if (!G.replay) bountyAdd('freed', 1); G.react = { k: 'cheer', t: G.t, until: G.t + 1.5 }; }
+    else if (e.e === 'fuse') onFuse(e.id);
+    else if (e.e === 'chest' && G.replay) { sfx('coin', e.x); addFx({ k: 'chest', x: e.x, y: e.y, life: 1.6, s: 0.9 }); }
+    else if (e.e === 'chest') { if (!G.noBoons && !G.plain) { G.boonDue = G.t + 0.7; G.boonSrc = 'chest'; } bountyAdd('chest', 1); sfx('coin', e.x); sfx('crown', e.x); addFx({ k: 'chest', x: e.x, y: e.y, life: 1.6, s: 0.9 }); for (let n = 0; n < 6; n++) addFx({ k: 'acorn', x: e.x, y: e.y, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 2.5, life: 1.1, s: 0.26, g: true }); goldStars(e.x, e.y, 4, 4);
       const i = G.li; if (!special(i) && !SAVE.chests[i]) { SAVE.chests[i] = true; S.acorns += 8; const h = chestHat(i); if (h && !SAVE.hats.includes(h.k)) { SAVE.hats.push(h.k); G.banner = { text: 'NEW HAT: ' + h.name + '!', sub: 'WEAR IT IN THE COTTAGE ON THE RIVER MAP', t: 0, hat: h.k }; } else popText(e.x, e.y + 0.8, 'TOLL CHEST! +8', true); save(); } else { S.acorns += 2; popText(e.x, e.y + 0.8, 'TOLL CHEST! +2', true); } }
-    else if (e.e === 'combo') { popText(e.x, e.y + 1.3, 'x' + e.n + ' COMBO +' + e.bonus.toLocaleString('en-GB'), true); sfx('star'); if (e.n >= 5 && !(G.stamp && G.stamp.t < 1.6)) { G.stamp = { t: 0 }; sfx('crown'); G.shake = Math.min(1, G.shake + 0.5); } }
+    else if (e.e === 'combo') { if (e.n === 4) bountyAdd('combo', 1); popText(e.x, e.y + 1.3, 'x' + e.n + ' COMBO +' + e.bonus.toLocaleString('en-GB'), true); sfx('star'); if (e.n >= 5 && !(G.stamp && G.stamp.t < 1.6)) { G.stamp = { t: 0 }; sfx('crown'); G.shake = Math.min(1, G.shake + 0.5); } }
     else if (e.e === 'rebuild') { G.hammerT = G.t; sfx('wood', e.x, 6); sfx('goblin', e.x); addFx({ k: 'hammer', x: e.x, y: e.y + 0.6, life: 0.9, s: 0.6 }); popText(e.x, e.y + 1.0, 'PATCHED!', true); for (let n = 0; n < 4; n++) addFx({ k: 'smoke', x: e.x + (Math.random() - 0.5), y: e.y, vx: (Math.random() - 0.5), vy: 0.8, life: 0.7, s: 0.35, col: '#efe4f0' }); }
     else if (e.e === 'acorn') { sfx('coin', e.x); addFx({ k: 'acorn', x: e.x, y: e.y, vx: 0, vy: 2.5, life: 0.9, s: 0.32 }); }
     else if (e.e === 'hay') { sfx('hay', e.x); addFx({ k: 'glow', x: e.x, y: e.y, life: 0.8, s: 2.6 }); }
@@ -1241,6 +1587,7 @@ function updateFx(dt) {
     if (f.k === 'tumble') { f.vy -= 14 * dt; if (f.y < SIM.WATER && !f.sp) { f.sp = 1; f.life = f.t + 0.05; if (G.S.level.riverFrom != null && f.x > G.S.level.riverFrom) { sfx('splash', f.x); addFx({ k: 'ring', x: f.x, y: SIM.WATER, life: 1.2, s: f.s * 1.8 }); for (let i = 0; i < 5; i++) addFx({ k: 'drop', v: i % 3, x: f.x + (Math.random() - 0.5) * f.s, y: SIM.WATER, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 0.8, s: 0.12 + Math.random() * 0.1, g: true, wet: true }); } } }
     if (f.k === 'leaf') { f.vy = Math.max(-1.1, f.vy - 2.5 * dt); f.vx = Math.sin(f.t * 3 + f.v) * 0.9; }
     if (f.k === 'walker' && f.t > 0.9) { f.x -= 1.7 * dt; }
+    if (f.k === 'bonk' || f.k === 'freed') f.vy -= 14 * dt;
     if (f.k === 'smoke') { f.vx *= 0.94; f.vy = f.vy * 0.94 + 0.4 * dt; }
     return true;
   });
@@ -1297,9 +1644,12 @@ function press(btn) {
   if (G.scene === 'team') return teamPress(btn);
   if (G.scene === 'cottage') return cottagePress(btn);
   if (G.scene === 'book') return bookPress(btn);
+  if (G.scene === 'fork') return forkPress(btn);
+  if (G.scene === 'replay') { if (btn === 'a' || btn === 'b' || btn === 'start') endReplay(); return; }
+  if (G.scene === 'board' || G.scene === 'mastery') { if (btn === 'b' || btn === 'start' || btn === 'a') { G.scene = 'cottage'; G.menu = cottageMenu(); sfx('back'); } return; }
   if (G.scene === 'play') {
     if (G.result || G.paused) return menuPress(btn);
-    if (G.boonPick) { if (btn === 'left') { G.boonPick.sel = (G.boonPick.sel + 2) % 3; sfx('tick'); } else if (btn === 'right') { G.boonPick.sel = (G.boonPick.sel + 1) % 3; sfx('tick'); } else if (btn === 'a') pickBoon(G.boonPick.sel); return; }
+    if (G.boonPick) { if (btn === 'left') { G.boonPick.sel = (G.boonPick.sel + 2) % 3; sfx('tick'); } else if (btn === 'right') { G.boonPick.sel = (G.boonPick.sel + 1) % 3; sfx('tick'); } else if (btn === 'a') pickBoon(G.boonPick.sel); else if (btn === 'x') rerollBoons(); return; }
     if (btn === 'a') { if (G.S.state === 'fly') usePower(); else if (!G.kbAim && !G.aim.drag) { G.kbAim = true; sfx('stretch'); } else fire(); }
     else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', 'RIVER MAP', soundLabel(), musicLabel()]; G.sel = 0; sfx('tick'); }
     else if (btn === 'x') { startLevel(G.li, G.lastTeam || null); sfx('chime'); }
@@ -1329,7 +1679,10 @@ function menuPick(item) {
   else if (item === 'LEAVE THE SHOP') { G.shop = false; G.menu = null; }
   else if (G.shop && !G.shopTab && item !== 'HERO UPGRADES') { const it = SHOP.find((x) => item.startsWith(x.name)); if (it) { if ((SAVE.boosts || {})[it.k]) { sfx('back'); return; } if ((SAVE.acorns || 0) < it.cost) { sfx('back'); G.shopMsg = 'NOT ENOUGH ACORNS YET'; return; } SAVE.acorns -= it.cost; SAVE.boosts = SAVE.boosts || {}; SAVE.boosts[it.k] = true; save(); sfx('coin'); G.shopMsg = it.name + ' READY FOR YOUR NEXT BRIDGE'; G.menu = shopMenu(); } }
   else if (item === 'NEXT BRIDGE') { G.menu = null; startLevel(G.li + 1); }
-  else if (item === 'NEXT FORT') { G.menu = null; G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
+  else if (item === 'NEXT FORT') { G.menu = null; G.run.node = 'fort'; G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
+  else if (item === 'CHOOSE YOUR ROAD') { G.menu = null; openFork([]); }
+  else if (item === 'WATCH BEST SHOT') { startReplay(); }
+  else if (G.scene === 'fork') forkPick(item);
   else if (item === 'NEW RUN') { G.menu = null; startGauntlet(); }
   else if (item === 'END RUN') { G.paused = false; G.menu = null; toMap(); }
   else if (item === 'HERO UPGRADES') { G.shopTab = 'up'; G.menu = upMenu(); G.sel = 0; G.shopMsg = ''; }
@@ -1342,7 +1695,7 @@ function shopMenu() { return SHOP.map((it) => it.name + ((SAVE.boosts || {})[it.
 function upMenu() { return Object.keys(SIM.UPGRADES).map((h) => { const l = SAVE.up[h] || 0; return SIM.HERO[h].name + (l >= 3 ? '  GOLD (DONE)' : '  ' + SIM.UP_COST[l] + ' ACORNS'); }).concat(['BACK TO THE CART']); }
 function buyUpgrade(h) { const l = SAVE.up[h] || 0; if (l >= 3) { sfx('back'); return; } if (h === 'thistle' && !((SAVE.stars[5] || 0) > 0)) { sfx('back'); G.shopMsg = 'THISTLE JOINS AFTER GRUMBOLD\'S TOLL'; return; } const c = SIM.UP_COST[l]; if ((SAVE.acorns || 0) < c) { sfx('back'); G.shopMsg = 'NOT ENOUGH ACORNS YET'; return; } SAVE.acorns -= c; SAVE.up[h] = l + 1; save(); sfx('coin'); sfx('star'); G.shopMsg = SIM.HERO[h].name + ': ' + SIM.UPGRADES[h][l]; G.menu = upMenu(); }
 function toMap() { G.scene = 'map'; if (!special(G.li)) G.mapSel = G.li; G.S = null; G.walk = null; G.result = null; musicPlay('map'); }
-function startGauntlet() { const pool = heroPool(); G.run = { k: 0, score: 0, seed: (Date.now() % 100000) + 7, heroes: [], boons: [] }; for (let n = 0; n < 5; n++) G.run.heroes.push(pool[n % pool.length]); G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
+function startGauntlet() { const pool = heroPool(); G.run = { k: 0, score: 0, seed: (Date.now() % 100000) + 7, heroes: [], boons: [], node: 'fort' }; for (let n = 0; n < 5; n++) G.run.heroes.push(pool[n % pool.length]); G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
 function mapPress(btn) {
   if (G.shop) { if (btn === 'b' || btn === 'x') { if (G.shopTab) { G.shopTab = null; G.menu = shopMenu(); G.sel = 0; } else { G.shop = false; G.menu = null; } sfx('back'); return; } return menuPress(btn); }
   if (G.walk) return; // the heroes are still walking to the next bridge
@@ -1565,28 +1918,6 @@ function drawSling(front) {
   }
 }
 // roguelike boons: breaking a toll chest offers three, you keep one (for the bridge; for the whole run in the Gauntlet)
-const BOON = {
-  splits: ['BRAMBLE BURST', 'BRISTLE SPLITS INTO TWO MORE'], giant: ['BIG BONES', 'EVERY HERO IS A THIRD BIGGER'], wildfire: ['WILDFIRE', 'FIRE BURNS TWICE AS FAST'],
-  hero: ['SPARE HERO', 'ONE MORE HERO JOINS THE QUEUE'], wobbly: ['WOBBLY KNEES', 'EVERY FOE LOSES A THIRD OF ITS HEALTH'], combo2: ['HOT STREAK', 'COMBO POINTS ARE DOUBLED'],
-  heavy: ['HEAVY HITTER', 'HEROES HIT A THIRD HARDER'], acorns: ['ACORN RAIN', 'DOUBLE ACORNS FOR EVERY KNOCKOUT'], power: ['STRONG SLING', 'EVERY SHOT FLIES FURTHER'],
-  kegs: ['BIG BANGS', 'KEGS BLOW UP HALF AGAIN AS WIDE'], pop: ['EMBER POP', 'EVERY HERO BURSTS INTO FLAME WHEN IT HITS'] };
-const BOON_STACK = { hero: 1, power: 1 }; // the only ones worth taking twice
-function openBoonPick() { const S = G.S; const pool = SIM.BOONS.filter((id) => BOON_STACK[id] || !S.boon[id]).filter((id) => id !== 'splits' || S.queue.includes('bristle') || (G.run && G.li === GAUNTLET)); const opts = [];
-  while (opts.length < 3 && pool.length) opts.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); G.boonPick = { opts, sel: 1, t: 0 }; sfx('crown'); }
-function pickBoon(i) { const bp = G.boonPick; if (!bp || bp.t < 0.45) return; const id = bp.opts[i]; if (!id) return; SIM.applyBoon(G.S, id); if (G.li === GAUNTLET && G.run) { G.run.boons = (G.run.boons || []).concat(id); }
-  G.boonPick = null; sfx('coin'); sfx('tick'); G.banner = { text: BOON[id][0], sub: BOON[id][1], t: 0.4 }; }
-function drawBoonPick(u) { const bp = G.boonPick; bp.t += 1 / 60; const a = Math.min(1, bp.t / 0.25); ctx.fillStyle = 'rgba(40,16,40,' + 0.6 * a + ')'; ctx.fillRect(0, 0, W, H);
-  outlinedText('THE CHEST HOLDS A BOON. PICK ONE', W / 2, H * 0.13, 22 * u, '#f5c542');
-  const cw = Math.min(210 * u, (W - 60) / 3.3, H * 0.6 / 1.45), ch = cw * 1.45, gap = cw * 0.15, x0 = W / 2 - (cw * 3 + gap * 2) / 2, y0 = Math.max(H * 0.13 + 24 * u, H / 2 - ch / 2);
-  bp.opts.forEach((id, i) => { const k = clamp((bp.t - i * 0.08) / 0.3, 0, 1); const sel = i === bp.sel; const x = x0 + i * (cw + gap), y = y0 + (1 - k) * 60 * u - (sel ? 10 * u : 0);
-    ctx.save(); ctx.globalAlpha = k; ctx.translate(x + cw / 2, y + ch / 2); ctx.rotate((i - 1) * 0.04 * (1 - k)); const im = SPR['boon_' + id] || (id === 'pop' && SPR.hero_wick_flyc_1);
-    plaque(-cw / 2, -ch / 2, cw, ch, { inner: sel ? '#fff1d6' : '#f3e3c3' }); if (sel) { ctx.strokeStyle = '#f5c542'; ctx.lineWidth = 4 * u; ctx.strokeRect(-cw / 2 - 3, -ch / 2 - 3, cw + 6, ch + 6); }
-    if (im) { const s2 = cw * 0.78, h2 = s2 * im.height / im.width; ctx.drawImage(im, -s2 / 2, -ch / 2 + cw * 0.12, s2, h2); }
-    text(BOON[id][0], 0, ch * 0.16, 15 * u, INK, 'center', 800, cw * 0.9); const words = BOON[id][1].split(' '); let line = '', ly = ch * 0.27; ctx.font = font(11 * u);
-    words.forEach((w2) => { const tst = line ? line + ' ' + w2 : w2; if (ctx.measureText(tst).width > cw * 0.84 && line) { text(line, 0, ly, 11 * u, '#5a3a3a'); ly += 14 * u; line = w2; } else line = tst; }); if (line) text(line, 0, ly, 11 * u, '#5a3a3a');
-    ctx.restore(); G.buttons.push({ id: 'boon' + i, x, y, w: cw, h: ch, fn: () => { if (G.boonPick && G.boonPick.sel === i) pickBoon(i); else if (G.boonPick) { G.boonPick.sel = i; sfx('tick'); if (IS_TOUCH) pickBoon(i); } } }); });
-  text(IS_TOUCH ? 'TAP A CARD' : PAD.used ? 'LEFT / RIGHT, A TO TAKE IT' : 'LEFT / RIGHT AND SPACE, OR CLICK', W / 2, Math.min(H - 12 * u, y0 + ch + 26 * u), 13 * u, '#fff1d6');
-}
 // which painted pose a foe shows this frame (null = its mood / idle loop); drawFoe falls back when a pose is missing
 function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   const S = G.S, p = b.getPosition(), big = u.t === 'troll' || u.t === 'tollmaw' || u.t === 'mossback';
@@ -1609,7 +1940,7 @@ const TRAIL_COL = { bristle: ['rgba(201,119,58,0.75)', '#c9773a', '#f2b45a'], co
 function drawRibbons(z, t) {
   G.S.heroes.forEach((b) => { const u = b.getUserData(); if (u.hitT && t - (u.ht || t) > 0.4) { u.rib = null; return; } const p = b.getPosition(); const r = u.rib || (u.rib = []);
     const l = r[r.length - 1]; if (!l || Math.hypot(l[0] - p.x, l[1] - p.y) > 0.12) { r.push([p.x, p.y]); if (r.length > 16) r.shift(); }
-    if (r.length < 3) return; const col = TRAIL_COL[u.type] || TRAIL_COL.bristle; const pts = r.concat([[p.x, p.y]]).map((q) => W2S(q[0], q[1])); const n = pts.length;
+    if (r.length < 3) return; const col = (G.S.mast[u.type] >= 3 ? GOLD_TRAIL : TRAIL_COL[u.type]) || TRAIL_COL.bristle; const pts = r.concat([[p.x, p.y]]).map((q) => W2S(q[0], q[1])); const n = pts.length;
     const fade = u.hitT ? clamp(1 - (t - u.ht) / 0.4, 0, 1) : 1; const R = SIM.HERO[u.type].r * (u.r / SIM.HERO[u.type].r) * z;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     [[col[1], 0.62], [col[2], 0.3]].forEach(([c2, wk]) => { for (let i = 1; i < n; i++) { const f = i / (n - 1); ctx.globalAlpha = fade * f * 0.85; ctx.strokeStyle = c2; ctx.lineWidth = Math.max(1, R * 2 * wk * f); ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); } });
@@ -1672,8 +2003,9 @@ function drawWorld() {
   const tauntOn = S.state === 'aim' && !aiming && (G.calmT || 0) > 2.2 && !G.result;
   S.foes.forEach((b, i) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x, p.y);
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
-    u.pose = foePose(b, u, i, nF, t, aiming, fl, tauntOn);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); });
+    u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); });
+  drawRock(z);
   // heroes in flight
   S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
     if (u.lt == null) u.lt = t; const age = t - u.lt; const va = -Math.atan2(vv.y, vv.x); const blur = !u.hitT && age < 0.13 && Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05 && SPR['hero_' + u.type + '_blur'];
@@ -1719,6 +2051,7 @@ function drawFx(f, z) {
     if (f.t < 0.9) { drawHero(ctx, f.t2, R, f.t, { mood: 'dizzy' }); }
     else { const wt = f.t - 0.9; ctx.translate(0, -Math.abs(Math.sin(wt * 9)) * R * 0.18); ctx.rotate(Math.sin(wt * 4.5) * 0.12); ctx.scale(-1, 1); drawHero(ctx, f.t2, R, f.t, { walk: Math.floor(wt * 6) }); }
     ctx.restore(); ctx.globalAlpha = 1; }
+  else if (f.k === 'bonk' || f.k === 'freed') { ctx.save(); ctx.translate(x, y); ctx.rotate(f.k === 'bonk' ? f.rot : -f.t * 8); ctx.globalAlpha = k > 0.75 ? (1 - k) * 4 : 1; drawHero(ctx, f.t2, f.s * z, G.t, { mood: f.k === 'bonk' ? 'dizzy' : null, fly: f.k === 'freed', cheer: f.k === 'freed' }); ctx.restore(); ctx.globalAlpha = 1; }
   else if (f.k === 'ko') { ctx.save(); ctx.translate(x, y); ctx.globalAlpha = k > 0.5 ? (1 - k) * 2 : 1; drawFoe(ctx, f.t2, f.s * z, f.t, { mood: 'ko', hp: 1, max: 1 }); ctx.restore(); ctx.globalAlpha = 1; }
   else if (f.k === 'chest' && SPR.chest_open) { const im = SPR.chest_open; const kk = Math.min(1, k * 4); const w = f.s * z * (0.6 + ease(kk) * 0.7) * 1.6, h = w * im.height / im.width; ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; ctx.drawImage(im, x - w / 2, y - h * 0.6 - k * z * 0.8, w, h); ctx.globalAlpha = 1; }
   else if (f.k === 'hammer' && SPR.hammer) { const im = SPR.hammer; const w = f.s * z * 1.6, h = w * im.height / im.width; ctx.save(); ctx.translate(x + w * 0.3, y); ctx.rotate(-0.9 + Math.abs(Math.sin(k * Math.PI * 3)) * 1.3); ctx.globalAlpha = k > 0.75 ? (1 - k) * 4 : 1; ctx.drawImage(im, -w * 0.8, -h * 0.85, w, h); ctx.restore(); ctx.globalAlpha = 1; }
@@ -1745,6 +2078,7 @@ function filmPass() {
 // ---------- HUD + menus ----------
 function drawHUD() {
   const S = G.S; const lv = S.level; const u = Math.max(0.75, Math.min(1.25, Math.min(W, H) / 700));
+  if (G.scene === 'replay') { drawReplayHUD(u); return; }
   plaque(12, 12, 230 * u, 70 * u); text('SCORE  ' + S.score.toLocaleString('en-GB'), 12 + 115 * u, 12 + 26 * u, 20 * u); text(shortLabel(G.li) + '   FOES ' + SIM.foesLeft(S), 12 + 115 * u, 12 + 50 * u, 15 * u, '#7a3b3b');
   // acorns picked up on this bridge
   const ac = (SAVE.acorns || 0) + S.acorns; acornIcon(26 * u, 100 * u, 13 * u); outlinedText(String(ac), 46 * u, 101 * u, 16 * u, '#fff8ec', 'left');
@@ -1767,6 +2101,7 @@ function drawHUD() {
   if (S.combo > 1 && S.t - S.lastKO < 2 && !G.result) outlinedText('COMBO x' + S.combo, W / 2, 34 * u, 24 * u * (1 + Math.max(0, 0.25 - (S.t - S.lastKO)) * 1.2), '#f5c542');
   if (G.warnT > 0 && !G.result) { ctx.globalAlpha = Math.min(1, G.warnT); outlinedText('HURRY! THE GOBLINS ARE PATCHING THE FORT', W / 2, H * 0.2, 17 * u, '#fff1d6'); ctx.globalAlpha = 1; }
   if (G.stamp && SPR.stamp_tb) { G.stamp.t += 1 / 60; const k = G.stamp.t; if (k > 2.2) G.stamp = null; else { const im = SPR.stamp_tb; const sc = k < 0.18 ? 2.4 - k / 0.18 * 1.4 : 1; const w = Math.min(W * 0.5, 360 * u) * sc, h = w * im.height / im.width; ctx.save(); ctx.globalAlpha = k > 1.7 ? (2.2 - k) * 2 : Math.min(1, k * 8); ctx.translate(W / 2, H * 0.36); ctx.rotate(-0.12); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); ctx.globalAlpha = 1; } }
+  drawBoonRow(u); drawTrickPop(u);
   if (G.boonPick && !G.result) drawBoonPick(u);
   if (G.result) drawResult(u);
   if (G.paused) { ctx.fillStyle = 'rgba(40,16,40,0.45)'; ctx.fillRect(0, 0, W, H); drawMenu(G.menu, W / 2, H * 0.3, u, 'RESTING ON THE BANK'); }
@@ -1869,6 +2204,8 @@ function drawMap() {
     else { blob(ctx, p[0], p[1], r, r, open ? (LEVELS[i].boss ? '#a0452e' : '#b8763d') : '#9a929e', 3); }
     ctx.restore(); if (!open) outlinedText('?', p[0], p[1], 20 * u, '#fff8ec');
     const st = SAVE.stars[i] || 0; for (let s2 = 0; s2 < 3; s2++) star(ctx, p[0] + (s2 - 1) * 16 * u, p[1] + r + 12 * u, 7 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
+    if (SAVE.par[i] && SPR.medal_3) { const im = SPR.medal_3, mh = 16 * u; ctx.drawImage(im, p[0] + 26 * u, p[1] + r + 4 * u, mh * im.width / im.height, mh); }
+    drawRetaken(p, i, u, r);
     if (!G.shop) G.buttons.push({ id: 'node' + i, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (!open && gateFor(i) && (SAVE.stars[i - 1] || 0) > 0) { G.gateMsg = 2.5; sfx('back'); return; } if (!open || G.walk) return; if (G.mapSel === i) mapPress('a'); else { mapWalk(i); sfx('tick'); } } });
   });
   // star gates on the road into each new area
@@ -1903,6 +2240,7 @@ function drawMap() {
   if (!SAVE.weekly[weekKey().key]) { const pk = (G.t * 0.8) % 1; ctx.strokeStyle = 'rgba(245,197,66,' + (1 - pk) * 0.8 + ')'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(lx + bs / 2, by - (bs + 20 * u) * 2 + bs / 2, bs * (0.5 + pk * 0.3), 0, 7); ctx.stroke(); }
   arcadeButton('cottage', lx, by, bs, 'green', imgIcon('ic_cottage'), () => mapPress('start')); mapButtonLife(u, G.t, bs, lx, by); outlinedText('COTTAGE', lx + bs / 2, by + bs + 8 * u, 12 * u, '#fff8ec');
   outlinedText(totalStars() + ' / ' + LEVELS.length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
+  drawRetakeMsg(u);
   if (G.shop) drawShop(u);
 }
 function drawShop(u) {
@@ -1956,12 +2294,14 @@ function drawTeam() {
 }
 // ---------- the cottage: trophies, hats and the card book ----------
 const SHELF = [[0.32, 0.28], [0.485, 0.28], [0.65, 0.28], [0.32, 0.442], [0.485, 0.442], [0.65, 0.442], [0.32, 0.602], [0.485, 0.602], [0.65, 0.602]]; // trophy spots on the painted shelves (fractions of the picture)
-function cottageMenu() { return G.cotTab === 'hats' ? ['NO HAT'].concat(HATS.map((h) => SAVE.hats.includes(h.k) ? h.name : '??? (FIND IT IN A CHEST)')).concat(['DONE']) : ['CARD BOOK  (' + LEVELS.filter((l, i) => cardWon(i)).length + '/12)', 'HATS  (' + SAVE.hats.length + '/6)', 'BACK TO THE MAP']; }
+function cottageMenu() { return G.cotTab === 'hats' ? ['NO HAT'].concat(HATS.map((h) => SAVE.hats.includes(h.k) ? h.name : '??? (FIND IT IN A CHEST)')).concat(['DONE']) : ['CARD BOOK  (' + LEVELS.filter((l, i) => cardWon(i)).length + '/12)', 'BOUNTY BOARD  (' + bounties().list.filter((it) => it.have >= it.n).length + '/3)', 'HERO MASTERY', 'HATS  (' + SAVE.hats.length + '/6)', 'BACK TO THE MAP']; }
 function openCottage() { G.scene = 'cottage'; G.cotTab = null; G.menu = cottageMenu(); G.sel = 0; G.trophySel = -1; }
 function cottagePress(btn) { if (btn === 'b' || btn === 'start') { if (G.cotTab) { G.cotTab = null; G.menu = cottageMenu(); G.sel = 0; sfx('back'); } else { G.scene = 'map'; G.menu = null; sfx('back'); } return; } menuPress(btn); }
 function cottagePick(item) {
-  if (G.cotTab === 'hats') { if (item === 'DONE') { G.cotTab = null; G.menu = cottageMenu(); G.sel = 1; return; } const h = item === 'NO HAT' ? null : HATS.find((x) => x.name === item); if (item !== 'NO HAT' && !h) { sfx('back'); return; } SAVE.hat = h ? h.k : null; HAT_ON = SAVE.hat; save(); return; }
+  if (G.cotTab === 'hats') { if (item === 'DONE') { G.cotTab = null; G.menu = cottageMenu(); G.sel = 3; return; } const h = item === 'NO HAT' ? null : HATS.find((x) => x.name === item); if (item !== 'NO HAT' && !h) { sfx('back'); return; } SAVE.hat = h ? h.k : null; HAT_ON = SAVE.hat; save(); return; }
   if (item.startsWith('CARD BOOK')) { G.scene = 'book'; G.bookSel = 0; G.bookZoom = null; G.menu = null; }
+  else if (item.startsWith('BOUNTY')) { G.scene = 'board'; G.menu = null; sfx('tick'); }
+  else if (item.startsWith('HERO MASTERY')) { G.scene = 'mastery'; G.menu = null; sfx('tick'); }
   else if (item.startsWith('HATS')) { G.cotTab = 'hats'; G.menu = cottageMenu(); G.sel = Math.max(0, HATS.findIndex((h) => h.k === SAVE.hat) + 1); }
   else { G.scene = 'map'; G.menu = null; }
 }
@@ -2020,6 +2360,7 @@ function frame(now) {
   pollPad(dt); if (navigator.getGamepads && [...navigator.getGamepads()].some((p) => p && p.connected)) PAD.used = true;
   if (G.scene === 'play' && !G.paused) { aimHeld(dt); for (let i = 0; i < (G.turbo || 1); i++) { updatePlay(G.turbo ? 1 / 60 : dt); updateFx(dt); } if (G.banner) G.banner.t += dt; if (G.hint > 0 && G.S.state !== 'aim') G.hint -= dt; }
   if (G.scene === 'intro') G.introT2 = (G.introT2 || 0) + dt;
+  if (G.scene === 'replay') { updateReplay(dt); if (G.banner) G.banner.t += dt; }
   if (G.walk) { G.walk.t += dt * 1.6; if (G.walk.t >= 1) { G.walk = null; G.arriveT = G.t; G.selT = G.t; G.selFor = G.mapSel; } }
   render();
   requestAnimationFrame(frame);
@@ -2032,6 +2373,10 @@ function render() {
   if (G.scene === 'team') { drawTeam(); filmPass(); return; }
   if (G.scene === 'cottage') { drawCottage(); filmPass(); return; }
   if (G.scene === 'book') { drawBook(); filmPass(); return; }
+  if (G.scene === 'fork') { drawFork(); filmPass(); return; }
+  if (G.scene === 'board') { drawBoard(); filmPass(); return; }
+  if (G.scene === 'mastery') { drawMastery(); filmPass(); return; }
+  if (G.scene === 'replay' && G.rp && G.rp.ff) { drawReplayHUD(Math.max(0.75, Math.min(1.25, Math.min(W, H) / 700))); return; }
   ctx.save(); const sh = G.shake * 8; ctx.translate(Math.sin(G.t * 1.3) * 0.5 + (Math.random() - 0.5) * sh, Math.sin(G.t * 2.1) * 0.6 + (Math.random() - 0.5) * sh); // gate weave + shake
   if (G.zoomK > 1.002 && G.focus) { const [fx, fy] = W2S(G.focus.x, G.focus.y); const k = G.zoomK; const cx = lerp(W / 2, fx, 0.6), cy = lerp(H / 2, fy, 0.6); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); }
   drawWorld(); ctx.restore(); filmPass(); drawHUD();
@@ -2040,6 +2385,7 @@ function render() {
 window.__tb.start = (i) => startLevel(i);
 window.__tb.shoot = (ang, pull, powerAt) => { const a = ang * Math.PI / 180; G.hop = 0; G.introT = 0; G.autoPower = powerAt != null ? G.S.t + powerAt - 1e-9 : null; SIM.launch(G.S, { x: Math.cos(a) * pull * SIM.SLING.speed, y: Math.sin(a) * pull * SIM.SLING.speed }); G.lastShotTrail = G.trail; G.trail = []; G.flyT = 0; };
 window.__tb.ready = () => canAim();
+window.__tb.fire = (ang, pull, powerAt) => { G.hop = 0; G.introT = 0; G.kbAim = true; G.aim.pull = null; G.aim.ang = ang; G.aim.pow = pull / SIM.SLING.maxPull; fire(); G.autoPower = powerAt != null ? G.S.t + powerAt - 1e-9 : null; };
 window.__tb.press = press;
 
 // ---------- boot ----------
@@ -2130,7 +2476,8 @@ function mapPreview(u, pts) {
     ctx.restore(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(ix, iy, iw, ih); }
   text(lv.name.toUpperCase(), x + cw / 2, iy + ih + 16 * u, 12 * u, INK, 'center', '800', cw - 14 * u);
   const st = SAVE.stars[i] || 0; for (let s2 = 0; s2 < 3; s2++) star(ctx, x + cw / 2 + (s2 - 1) * 18 * u, iy + ih + 34 * u, 7 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
-  text(SAVE.best[i] ? 'BEST ' + SAVE.best[i].toLocaleString('en-GB') : (lv.foes || []).length + ' FOES TO SHIFT', x + cw / 2, iy + ih + 50 * u, 10 * u, '#7a3b3b', 'center', '800', cw - 14 * u);
+  text((SAVE.best[i] ? 'BEST ' + SAVE.best[i].toLocaleString('en-GB') : (lv.foes || []).length + ' FOES TO SHIFT') + (lv.par ? '   PAR ' + lv.par + (SAVE.par[i] ? ' ✓' : '') : ''), x + cw / 2, iy + ih + 50 * u, 10 * u, '#7a3b3b', 'center', '800', cw - 14 * u);
+  if (isRetaken(i)) outlinedText('RETAKEN! x2 ACORNS', x + cw / 2, iy + ih - 10 * u, 10 * u, '#ffb59a');
   ctx.restore();
 }
 // 8: unlock moments: the bridge you just beat snaps its sign with a puff of dust, a gold road paints itself to the next bridge, a star gate swings open

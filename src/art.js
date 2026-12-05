@@ -165,6 +165,11 @@ function drawPiece(c, u, hw, hh, t) {
   const dmg = 1 - u.hp / u.max; const lw = Math.max(1, Math.min(hw, hh) * 0.16, 1.2);
   if (u.m === 'rope' && SPR.pc_rope) { const im = SPR.pc_rope, w = hw * 2.2, h = w * im.height / im.width * 0.75; c.drawImage(im, -w / 2, -h * 0.4, w, h); return; }
   if (u.m === 'chest' && SPR.chest) { const im = SPR.chest, w = hw * 2.25, h = w * im.height / im.width; c.drawImage(im, -w / 2, hh * 1.05 - h, w, h); if (u.fire) { c.globalAlpha = Math.min(0.5, u.fire * 0.25); c.fillStyle = '#2a1018'; c.fillRect(-hw, -hh, hw * 2, hh * 2); c.globalAlpha = 1; } return; }
+  if (u.m === 'cage') { // a friend in a cage: their own painted cage if there is one, else posts and a plank round them
+    if (SPR.cage) { const im = SPR.cage, w = hw * 2.3, h = w * im.height / im.width; if (u.hold) { c.save(); c.translate(0, hh * 0.18); drawHero(c, u.hold, hh * 0.62, t, { idle: true, cover: Math.sin(t * 1.3 + u.id) > 0.3 }); c.restore(); } c.drawImage(im, -w / 2, hh * 1.04 - h, w, h); return; }
+    if (u.hold) { c.save(); c.translate(0, hh * 0.25); drawHero(c, u.hold, hh * 0.6, t, { idle: true, cover: Math.sin(t * 1.3 + u.id) > 0.3 }); c.restore(); }
+    const post = SPR.pc_post, plank = SPR.pc_plank; if (post) { [-0.82, -0.27, 0.27, 0.82].forEach((k) => { c.drawImage(post, k * hw - hw * 0.13, -hh * 1.02, hw * 0.26, hh * 2.04); }); } if (plank) { c.drawImage(plank, -hw * 1.12, -hh * 1.18, hw * 2.24, hh * 0.42); c.drawImage(plank, -hw * 1.12, hh * 0.78, hw * 2.24, hh * 0.4); }
+    return; }
   if (u.m === 'sign' && SPR.sign) { const im = SPR.sign; c.drawImage(im, -hw * 1.1, -hh * 1.15, hw * 2.2, hh * 2.3); return; }
   const mk = u.m === 'ice' ? (hw > hh * 1.8 || hh > hw * 1.8 ? 'pc_ice' : 'pc_iceblock') : u.m === 'moss' ? 'pc_moss' : u.m === 'hay' ? 'pc_hay' : null;
   if (mk && SPR[mk]) { const im = SPR[mk]; c.save(); if (mk === 'pc_ice' && hh > hw) c.rotate(Math.PI / 2); const W = hh > hw && mk === 'pc_ice' ? hh : hw, H = hh > hw && mk === 'pc_ice' ? hw : hh;

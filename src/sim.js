@@ -20,6 +20,7 @@ SIM.MAT = {
   rope:   { density: 0.4, friction: 0.9, restitution: 0.02, hp: 16, score: 300, burns: true },
   sign:   { density: 0.5, friction: 0.7, restitution: 0.05, hp: 30, score: 2500, burns: true },
   chest:  { density: 0.8, friction: 0.8, restitution: 0.02, hp: 12, score: 1500, burns: true }, // toll chest: break, burn or sink it to open it
+  cage:   { density: 0.6, friction: 0.8, restitution: 0.02, hp: 14, score: 2000 },               // a caged friend: break it and they join the queue
 };
 // ---- foes ----
 SIM.FOE = {
@@ -51,7 +52,7 @@ SIM.up = function (S, type) { const l = (S.upg && S.upg[type]) || 0; return l; }
 SIM.SHAPE = {
   plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5],
   block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75],
-  keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28],
+  keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5],
 };
 SIM.WATER = -0.3; // river surface (only where a level has riverFrom: past that x there is no ground, just water)
 
@@ -62,7 +63,7 @@ SIM.create = function (level, opts) {
     bodies: [], foes: [], pieces: [], heroes: [], flying: [], events: [],
     score: 0, damageOn: false, queue: (level.heroes || []).slice(), used: 0,
     fires: [], kills: 0, rng: opts.seed || 1, abilityUsed: false, shotT: 0, state: 'aim',
-    seeds: [], rafts: [], acorns: 0, speedK: opts.speedK || 1, grace: 0, upg: opts.up || {}, combo: 0, maxCombo: 0, lastKO: -9, boon: {}, boonList: [], powers: 0, shotTypes: [], koShot: [], lost: [], rebuilt: 0,
+    seeds: [], rafts: [], acorns: 0, n: 0, later: [], mast: opts.mast || {}, speedK: opts.speedK || 1, grace: 0, upg: opts.up || {}, combo: 0, maxCombo: 0, lastKO: -9, boon: {}, boonList: [], powers: 0, shotTypes: [], koShot: [], lost: [], rebuilt: 0,
     stat: { kegs: 0, kegsTotal: 0, sign: 0, signTotal: 0, burned: 0, washed: 0, ice: 0, iceTotal: 0, crown: false },
   };
   const W = S.world;
@@ -86,6 +87,8 @@ SIM.create = function (level, opts) {
     S.bodies.push(b);
   });
   level.pieces.forEach((p) => { SIM.addPiece(S, p).getUserData().src = p; });
+  if (opts.cage) SIM.addPiece(S, opts.cage).getUserData().hold = opts.cage.hold || 'bristle'; // a caged friend (only in the game, so the level proof is unchanged)
+  S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'cage' && !u.hold) u.hold = (u.src && u.src.hold) || opts.hold || 'bristle'; });
   (level.foes || []).forEach((f) => SIM.addFoe(S, f));
   (level.ropes || []).forEach((r) => SIM.addRope(S, r));
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'chest') S.stat.chestTotal = (S.stat.chestTotal || 0) + 1; if (u.m === 'keg') S.stat.kegsTotal++; if (u.m === 'ice') S.stat.iceTotal++; if (u.m === 'sign') S.stat.signTotal++; });
@@ -103,9 +106,9 @@ SIM.create = function (level, opts) {
     if (ua && ub && (ua.kind === 'hero' || ub.kind === 'hero')) {
       const h = ua.kind === 'hero' ? ua : ub, o = ua.kind === 'hero' ? ub : ua;
       if (h.type === 'wick' && o.burns) o.fire = Math.max(o.fire || 0, 0.01); // Wick lights what it touches
-      if (!h.hitT) h.hitT = S.t;
+      if (!h.hitT) { h.hitT = S.t; const hb0 = ua.kind === 'hero' ? a : b; h.hitX = hb0.getPosition().x; if (o && (o.kind === 'ground' || o.kind === 'ledge' || o.kind === 'raft') && m > 1.5) h.bank = true; }
       if (h.burst && !h.bursted) { h.bursted = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'flare']); }
-      if (h.quake && !h.quaked && m > 2) { h.quaked = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'quake', h.quake[0], h.quake[1]]); }
+      if (h.quake && !h.quaked && m > 2) { h.quaked = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'quake', h.quake[0], h.quake[1]]); if (h.after) S.later.push([S.t + 0.55, q.x, q.y, h.quake[0] * 0.85, h.quake[1] * 0.8, 'quake']); }
     }
   });
   // settle the structure before damage counts
@@ -113,7 +116,7 @@ SIM.create = function (level, opts) {
   S.bodies.forEach((b) => { b.setLinearVelocity(V2(0, 0)); b.setAngularVelocity(0); });
   S.damageOn = true;
   S.foeCount = S.foes.length;
-  (opts.boons || []).forEach((id) => SIM.applyBoon(S, id, true));
+  (opts.boons || []).forEach((bid) => { const q = String(bid).split(':'); SIM.applyBoon(S, q[0], true, +q[1] || 1); });
   return S;
 };
 
@@ -159,10 +162,12 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     let k = m - 0.6;
     if (other && other.kind === 'hero') k *= (other.type === 'cobble' && u.m === 'stone') ? 1.8 : (other.type === 'bristle' && u.m === 'reed') ? 1.6 : 1.15;
     if (other && other.kind === 'hero' && other.type === 'bristle' && SIM.up(S, 'bristle') >= 1) k *= 1.25;
+    if (other && other.kind === 'hero' && (S.mast[other.type] || 0) >= 1) k *= (S.mast[other.type] >= 3 ? 1.25 : 1.15); // hero mastery
+    if (S.boon.collapse && u.kind === 'foe' && other && other.kind === 'piece') k *= 2;
     if (u.m === 'moss') k *= (other && other.kind === 'hero' && other.type === 'cobble') ? 12 : 0.3;
     if (u.m === 'ice' && other && other.kind === 'hero') k *= 1.3;
     if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp') ? 1.25 : 0.9;
-    if (S.boon.heavy && other && other.kind === 'hero') k *= 1.3; // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
+    if (S.boon.heavy && other && other.kind === 'hero') k *= 1.1 + 0.2 * Math.min(3, S.boon.heavy); // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
     u.hp -= k; if (u.kind === 'foe' && k > 1.5) u.ouchT = S.t;
     if (k > 1.5) S.events.push({ e: 'hit', x: pt ? pt.x : body.getPosition().x, y: pt ? pt.y : body.getPosition().y, m: u.m || 'foe', k, foe: u.kind === 'foe' ? u.t : null });
     if (u.hp <= 0) SIM.kill(S, body, u);
@@ -176,12 +181,13 @@ SIM.kill = function (S, body, u, how) {
   const p = body.getPosition();
   if (u.kind === 'foe') { // knock-outs close together chain into a combo: each one after the first is worth half again more
     S.combo = S.t - S.lastKO < 2 ? S.combo + 1 : 1; S.lastKO = S.t; S.maxCombo = Math.max(S.maxCombo, S.combo); S.koShot[S.used] = (S.koShot[S.used] || 0) + 1;
-    if (S.combo > 1) { const cb = Math.round(SIM.FOE[u.t].score * 0.5 * (S.combo - 1) * (S.boon.combo2 ? 2 : 1)); S.score += cb; S.events.push({ e: 'combo', n: S.combo, x: p.x, y: p.y, bonus: cb }); }
-    S.score += SIM.FOE[u.t].score; S.kills++; S.acorns += (u.t === 'troll' || u.t === 'tollmaw' ? 4 : 2) * (S.boon.acorns ? 2 : 1); S.events.push({ e: 'foe', x: p.x, y: p.y, t: u.t, r: u.r, how }); if (how === 'washed') S.stat.washed++; }
+    if (S.combo > 1) { const cb = Math.round(SIM.FOE[u.t].score * 0.5 * (S.combo - 1) * (1 + (S.boon.combo2 || 0))); S.score += cb; S.events.push({ e: 'combo', n: S.combo, x: p.x, y: p.y, bonus: cb }); if (S.boon.jackpot) { S.acorns += 3; S.events.push({ e: 'acorn', x: p.x, y: p.y + 0.5 }); } }
+    S.score += SIM.FOE[u.t].score; S.kills++; S.acorns += (u.t === 'troll' || u.t === 'tollmaw' ? 4 : 2) * (1 + (S.boon.acorns || 0)); S.events.push({ e: 'foe', x: p.x, y: p.y, t: u.t, r: u.r, how, sat: !!u.satchel, lob: !!u.lobber }); if (how === 'washed') S.stat.washed++; }
   else {
     if (how !== 'sink') { S.score += SIM.MAT[u.m].score; if (u.id % 3 === 0) { S.acorns++; S.events.push({ e: 'acorn', x: p.x, y: p.y }); } }
     if (u.src) S.lost.push(u.src);
     if (u.m === 'chest') { S.stat.chest = (S.stat.chest || 0) + 1; S.events.push({ e: 'chest', x: p.x, y: p.y }); }
+    if (u.m === 'cage') { S.stat.freed = (S.stat.freed || 0) + 1; S.queue.push(u.hold); S.events.push({ e: 'freed', x: p.x, y: p.y, hold: u.hold }); }
     if (u.m === 'keg') S.stat.kegs++; if (u.m === 'ice') S.stat.ice++; if (u.m === 'sign') S.stat.sign++; if (u.fire) S.stat.burned++; if (u.m === 'rope') S.ropeSnapped = true; if (u.m === 'moss') S.mossBroken = (S.mossBroken || 0) + 1;
     S.events.push({ e: 'break', x: p.x, y: p.y, m: u.m, s: u.s, hw: u.hw, hh: u.hh, a: body.getAngle(), how });
   }
@@ -225,7 +231,8 @@ SIM.blast = function (S, x, y, rad, force, why) {
     if (u.kind === 'foe' && (why === 'flare' || why === 'keg')) u.soot = 1;
     b.applyLinearImpulse(V2(dx / d * f * b.getMass() * 0.25, (dy / d * f + f * 0.3) * b.getMass() * 0.25), p, true);
     if ((why === 'keg' || why === 'seed' || why === 'quake' || why === 'flare' || why === 'shove') && !(u.t === 'tollmaw' && u.crowned) && S.t >= S.grace) { u.hp -= f * (why === 'seed' ? 0.75 : why === 'quake' ? 0.5 : why === 'flare' ? 0.4 : why === 'shove' ? 0.35 : 0.9) * (u.kind === 'foe' ? 1.5 : 1) * (u.m === 'moss' ? 0.3 : 1); if (u.hp <= 0) SIM.kill(S, b, u); }
-    if ((why === 'keg' || why === 'flare') && u.burns) u.fire = Math.max(u.fire, 0.01);
+    if ((why === 'keg' || why === 'flare' || (S.boon.inferno && why !== 'puff' && why !== 'shove')) && u.burns) u.fire = Math.max(u.fire, 0.01);
+    if (S.boon.inferno && u.kind === 'foe' && why !== 'puff' && why !== 'shove' && !(u.t === 'tollmaw' && u.crowned) && S.t >= S.grace) { u.soot = 1; u.hp -= 4; if (u.hp <= 0) SIM.kill(S, b, u); }
   });
 };
 
@@ -241,14 +248,15 @@ SIM.launch = function (S, vel) {
   const h = SIM.spawnHero(S, type, SIM.SLING.x, SIM.SLING.y, { x: vel.x * S.speedK, y: vel.y * S.speedK });
   S.used++; S.shotTypes.push(type); S.abilityUsed = false; S.shotT = S.t; S.state = 'fly';
   S.events.push({ e: 'launch', type });
+  if (S.boon.volley) { const a = Math.atan2(vel.y, vel.x) + 0.12, sp = Math.hypot(vel.x, vel.y) * S.speedK * 0.95; SIM.spawnHero(S, type, SIM.SLING.x, SIM.SLING.y + 0.3, { x: Math.cos(a) * sp, y: Math.sin(a) * sp }, 0.75); }
   return h;
 };
 SIM.spawnHero = function (S, type, x, y, vel, small) {
-  const d = SIM.HERO[type]; const r = d.r * (small || 1) * (S.boon.giant && !small ? 1.3 : 1);
+  const d = SIM.HERO[type]; const r = d.r * (small || 1) * (S.boon.giant && !small ? 1.15 + 0.15 * Math.min(3, S.boon.giant) : 1);
   const b = S.world.createBody({ type: 'dynamic', position: V2(x, y), bullet: true, angularDamping: 0.4 });
-  b.createFixture(PL.Circle(r), { density: d.density * (type === 'cobble' && SIM.up(S, 'cobble') >= 1 ? 1.2 : 1), friction: 0.6, restitution: 0.25 });
+  b.createFixture(PL.Circle(r), { density: d.density * (type === 'cobble' && SIM.up(S, 'cobble') >= 1 ? 1.2 : 1) * (S.boon.boulder ? 1.8 : 1), friction: 0.6, restitution: 0.25 });
   b.setLinearVelocity(V2(vel.x, vel.y));
-  b.setUserData({ kind: 'hero', type, r, born: S.t, trail: [], burst: S.boon.pop && !small ? true : undefined });
+  b.setUserData({ kind: 'hero', type, r, born: S.t, trail: [], burst: (S.boon.pop && !small) || (S.boon.firestorm && small) ? true : undefined });
   S.heroes.push(b); S.flying.push(b); return b;
 };
 // the power of the hero in flight (tap / A / Space)
@@ -260,18 +268,20 @@ SIM.ability = function (S) {
   S.events.push({ e: 'power', type: u.type, x: p.x, y: p.y });
   if (u.type === 'bristle') {
     const sp = Math.hypot(v.x, v.y), a = Math.atan2(v.y, v.x);
-    (lvl >= 3 ? [-0.4, -0.2, 0.2, 0.4] : lvl >= 2 ? [-0.24, 0.2, 0.42] : [-0.2, 0.2]).concat(S.boon.splits ? [-0.55, 0.55] : []).forEach((da) => SIM.spawnHero(S, 'bristle', p.x, p.y + da, { x: Math.cos(a + da) * sp, y: Math.sin(a + da) * sp }, 0.8));
+    (lvl >= 3 ? [-0.4, -0.2, 0.2, 0.4] : lvl >= 2 ? [-0.24, 0.2, 0.42] : [-0.2, 0.2]).concat(S.boon.splits ? [[-0.55, 0.55], [-0.55, 0.55, 0.7], [-0.7, -0.55, 0.55, 0.7]][Math.min(3, S.boon.splits) - 1] : []).concat((S.mast.bristle || 0) >= 2 ? [-0.32, 0.32] : []).forEach((da) => SIM.spawnHero(S, 'bristle', p.x, p.y + da, { x: Math.cos(a + da) * sp, y: Math.sin(a + da) * sp }, 0.8));
     b.setLinearVelocity(V2(v.x, v.y));
   } else if (u.type === 'cobble') {
     b.setLinearVelocity(V2(v.x * 0.15, -26)); u.slam = true; if (lvl >= 2) u.quake = lvl >= 3 ? [3.0, 30] : [2.2, 22];
+    if ((S.mast.cobble || 0) >= 2) { if (!u.quake) u.quake = [2.0, 20]; u.after = true; } // mastery: an aftershock
   } else if (u.type === 'puff') {
     u.puffT = S.t; // grows over a few frames in step()
   } else if (u.type === 'wick') {
     b.setLinearVelocity(V2(v.x * 1.5, v.y * 1.5)); u.flare = true;
     if (lvl >= 3) u.burst = true; // gold Wick bursts into flame where he lands
     S.bodies.forEach((o) => { const ou = o.getUserData(); if (!ou || !ou.burns || ou.dead) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) < (lvl >= 3 ? 5.6 : lvl >= 1 ? 4.4 : 3.2)) ou.fire = Math.max(ou.fire, 0.01); });
+    if ((S.mast.wick || 0) >= 2) S.foes.forEach((o) => { const ou = o.getUserData(); if (ou.dead || (ou.t === 'tollmaw' && ou.crowned)) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) < 4.4) { ou.soot = 1; ou.hp -= 8; if (ou.hp <= 0) SIM.kill(S, o, ou); } }); // mastery: the flare scorches foes
   } else if (u.type === 'thistle') { // lets go of a seed-bomb and flaps on
-    (lvl >= 3 ? [0, -1.2, 1.2] : lvl >= 2 ? [-0.7, 0.7] : [0]).forEach((dx) => {
+    (lvl >= 3 ? [0, -1.2, 1.2] : lvl >= 2 ? [-0.7, 0.7] : [0]).concat((S.mast.thistle || 0) >= 2 ? [1.9] : []).forEach((dx) => {
       const sb = S.world.createBody({ type: 'dynamic', position: V2(p.x + dx * 0.7, p.y - 0.7), bullet: true });
       sb.createFixture(PL.Circle(0.2), { density: 4, friction: 0.5, restitution: 0.1 }); sb.setLinearVelocity(V2(v.x * 0.35 + dx, Math.min(-3, v.y)));
       sb.setUserData({ kind: 'seed', born: S.t, big: lvl >= 1 }); S.seeds.push(sb); }); b.setLinearVelocity(V2(v.x * 1.1, Math.max(v.y, 0) + 2.5));
@@ -281,7 +291,9 @@ SIM.ability = function (S) {
 
 SIM.wind = function (S) { const w = S.level.wind || 0; return w ? w * (0.75 + 0.25 * Math.sin((S.t - (S.launchT || 0)) * 0.9 + (S.used || 0) * 1.3)) : 0; }; // gusts follow each shot, so a shot flies the same however long you aimed
 SIM.step = function (S, dt) {
-  dt = dt || 1 / 60; S.t += dt; SIM.moveRafts(S, S.t + 2.5);
+  dt = dt || 1 / 60; S.t += dt; S.n++; SIM.moveRafts(S, S.t + 2.5);
+  // delayed blasts (Cobble's aftershock, Puff's second puff)
+  if (S.later.length) S.later = S.later.filter((q) => { if (S.t < q[0]) return true; let x = q[1], y = q[2]; if (x === null) { const hb = q[2]; if (!hb.getUserData() || hb.getUserData().gone) return false; const hp = hb.getPosition(); x = hp.x; y = hp.y; } SIM.blast(S, x, y, q[3], q[4], q[5]); return false; });
   // wind pushes everything in the air; Thistle glides (gravity only half counts while she has not hit anything)
   const wind = SIM.wind(S);
   S.flying.forEach((b) => { const u = b.getUserData(); const m = b.getMass();
@@ -294,14 +306,14 @@ SIM.step = function (S, dt) {
     if (u.type === 'puff' && u.puffT !== undefined && !u.puffDone) {
       const k = Math.min(1, (S.t - u.puffT) / 0.25); const pl = SIM.up(S, 'puff'); const r = SIM.HERO.puff.r * (1 + (pl >= 3 ? 2.5 : pl >= 1 ? 2.2 : 1.9) * k);
       b.destroyFixture(b.getFixtureList()); b.createFixture(PL.Circle(r), { density: 0.25, friction: 0.6, restitution: 0.3 }); u.r = r;
-      if (k >= 1) { u.puffDone = true; const p = b.getPosition(); SIM.blast(S, p.x, p.y, pl >= 3 ? 5.0 : pl >= 1 ? 4.3 : 3.6, pl >= 3 ? 36 : pl >= 2 ? 30 : 22, pl >= 2 ? 'shove' : 'puff'); }
+      if (k >= 1) { u.puffDone = true; const p = b.getPosition(); SIM.blast(S, p.x, p.y, pl >= 3 ? 5.0 : pl >= 1 ? 4.3 : 3.6, pl >= 3 ? 36 : pl >= 2 ? 30 : 22, pl >= 2 ? 'shove' : 'puff'); if ((S.mast.puff || 0) >= 2) S.later.push([S.t + 0.45, null, b, 4.0, 26, 'shove']); }
     }
   });
   S.world.step(dt, 8, 3);
   // seed-bombs that touched something go off
   S.seeds = S.seeds.filter((b) => { const u = b.getUserData(); const p = b.getPosition();
     if (u.boom || p.y < SIM.WATER - 0.2 || S.t - u.born > 6) { if (u.boom || p.y >= SIM.WATER - 0.2) { S.blasts = S.blasts || []; S.blasts.push([p.x, p.y, u.big ? 'seed+' : 'seed']); } else S.events.push({ e: 'splash', x: p.x, y: SIM.WATER, s: 0.5 }); S.world.destroyBody(b); return false; } return true; });
-  for (let n = 0; S.blasts && S.blasts.length && n < 20; n++) { const q = S.blasts.shift(); if (q[2] === 'seed' || q[2] === 'seed+') SIM.blast(S, q[0], q[1], q[2] === 'seed+' ? 3.0 : 2.4, 34, 'seed'); else if (q[2] === 'quake') SIM.blast(S, q[0], q[1], q[3], q[4], 'quake'); else if (q[2] === 'flare') SIM.blast(S, q[0], q[1], 2.6, 14, 'flare'); else SIM.blast(S, q[0], q[1], S.boon.kegs ? 5.0 : 3.4, S.boon.kegs ? 55 : 40, 'keg'); }
+  for (let n = 0; S.blasts && S.blasts.length && n < 20; n++) { const q = S.blasts.shift(); if (q[2] === 'seed' || q[2] === 'seed+') SIM.blast(S, q[0], q[1], q[2] === 'seed+' ? 3.0 : 2.4, 34, 'seed'); else if (q[2] === 'quake') SIM.blast(S, q[0], q[1], q[3], q[4], 'quake'); else if (q[2] === 'flare') SIM.blast(S, q[0], q[1], 2.6 + 0.7 * Math.max(0, Math.min(3, S.boon.pop || 0) - 1), 14, 'flare'); else SIM.blast(S, q[0], q[1], S.boon.kegs ? 4.4 + 0.6 * Math.min(3, S.boon.kegs) : 3.4, S.boon.kegs ? 47 + 8 * Math.min(3, S.boon.kegs) : 40, 'keg'); }
   if (S.phaseQ) { const q = S.phaseQ; S.phaseQ = null; q[1].phasing = false; SIM.nextPhase(S, q[0], q[1]); }
   // the crown comes off when something hits it hard enough
   if (S.crownHit && S.crownJoint) { S.world.destroyJoint(S.crownJoint); S.crownJoint = null; S.foes.forEach((b) => { const u = b.getUserData(); if (u.t === 'tollmaw') u.crowned = false; }); S.stat.crown = true; const q = S.crown.getPosition(); S.events.push({ e: 'crown', x: q.x, y: q.y }); }
@@ -321,7 +333,7 @@ SIM.step = function (S, dt) {
   S.pieces.forEach((b) => {
     const u = b.getUserData(); if (u.dead || !u.fire) return;
     if (u.wet) { u.fire = 0; return; } // the river puts it out
-    u.fire += dt; u.hp -= dt * (S.boon.wildfire ? 2 : 1) * (u.max / (u.m === 'hay' ? 1.1 : 2.6)) * (SIM.up(S, 'wick') >= 2 ? 1.35 : 1);
+    u.fire += dt; u.hp -= dt * (1 + Math.min(3, S.boon.wildfire || 0)) * (u.max / (u.m === 'hay' ? 1.1 : 2.6)) * (SIM.up(S, 'wick') >= 2 ? 1.35 : 1);
     if (u.fire > 0.7) for (let c = b.getContactList(); c; c = c.next) { const ou = c.other.getUserData(); if (ou && ou.burns && !ou.fire && !ou.dead && c.contact.isTouching()) ou.fire = 0.01; if (ou && ou.kind === 'foe' && c.contact.isTouching()) ou.soot = 1; }
     if (u.m === 'hay' && u.fire > 0.3 && !u.spread) { u.spread = true; const p = b.getPosition(); S.events.push({ e: 'hay', x: p.x, y: p.y });
       S.bodies.forEach((o) => { const ou = o.getUserData(); if (!ou || ou.dead) return; const q = o.getPosition(); const d = Math.hypot(q.x - p.x, q.y - p.y);
@@ -357,11 +369,16 @@ SIM.quiet = function (S) {
 };
 // roguelike boons picked from toll chests (applied once each; 'carried' = brought along from an earlier Gauntlet fort)
 SIM.BOONS = ['splits', 'giant', 'wildfire', 'hero', 'wobbly', 'combo2', 'heavy', 'acorns', 'power', 'kegs', 'pop'];
-SIM.applyBoon = function (S, id, carried) {
-  S.boon[id] = (S.boon[id] || 0) + 1; S.boonList.push(id);
-  if (id === 'power') S.speedK *= 1.1;
-  if (id === 'wobbly') S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; u.hp *= 0.65; u.max *= 0.65; });
-  if (id === 'hero' && !carried) { const pool = (S.level.heroes || ['bristle']); S.queue.push(pool[Math.floor(S.t * 7) % pool.length]); }
+SIM.BOON_STACK = { hero: 1, power: 1 }; // these add up; the rest keep their best tier (1 common, 2 rare, 3 gold)
+SIM.COMBOS = { inferno: ['wildfire', 'kegs'], boulder: ['giant', 'heavy'], firestorm: ['splits', 'pop'], jackpot: ['acorns', 'combo2'], volley: ['hero', 'power'], collapse: ['wobbly', 'heavy'] };
+SIM.applyBoon = function (S, id, carried, tier) {
+  const t = Math.max(1, Math.min(3, tier || 1)); const had = S.boon[id] || 0;
+  S.boon[id] = SIM.BOON_STACK[id] ? had + t : Math.max(had, t); S.boonList.push(id);
+  if (id === 'power') S.speedK *= 1.05 + 0.05 * t;
+  if (id === 'wobbly' && S.boon.wobbly > had) { const f = (0.75 - 0.1 * S.boon.wobbly) / (had ? 0.75 - 0.1 * had : 1); S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; u.hp *= f; u.max *= f; }); }
+  if (id === 'hero' && !carried) { const pool = (S.level.heroes || ['bristle']); for (let i = 0; i < t; i++) S.queue.push(pool[Math.floor(S.t * 7 + i * 3) % pool.length]); }
+  const fused = []; Object.keys(SIM.COMBOS).forEach((c) => { if (!S.boon[c] && SIM.COMBOS[c].every((k) => S.boon[k])) { S.boon[c] = 1; S.boonList.push(c); fused.push(c); if (!carried) S.events.push({ e: 'fuse', id: c }); } });
+  return fused;
 };
 SIM.foesLeft = function (S) { return S.foes.filter((b) => !b.getUserData().dead).length; };
 
