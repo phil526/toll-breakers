@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3';
+const VERSION = 'v3.1';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -121,7 +121,7 @@ function swapHero(to) { // pick who goes next
 function updatePlay(dt) {
   const S = G.S; if (!S) return;
   if (G.introT > 0) { G.introT -= dt; }
-  if (G.hop > 0) G.hop -= dt * 2.2;
+  if (G.hop > 0) G.hop -= dt * 2.2; G.inPouchT = G.hop > 0 ? 0 : (G.inPouchT || 0) + dt;
   if (G.taunt > 0) G.taunt -= dt;
   if (!G.result) {
     if (G.autoPower != null && S.state === 'fly' && S.t >= G.autoPower) { G.autoPower = null; usePower(); }
@@ -223,7 +223,7 @@ function handleEvents() {
         for (let i = 0; i < 9; i++) { const a = Math.random() * Math.PI * 2; addFx({ k: 'smoke', x: e.x, y: e.y, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3 + 1, life: 1.3, s: 0.6 + Math.random() * 0.6, col: '#6e5a73' }); }
         goldStars(e.x, e.y, 4, 6);
       } else { for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; addFx({ k: 'smoke', x: e.x + Math.cos(a), y: e.y + Math.sin(a), vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, life: 0.7, s: 0.6, col: '#fff7ee' }); } }
-    } else if (e.e === 'launch') { sfx('twang'); sfx('whoosh'); }
+    } else if (e.e === 'launch') { sfx('twang'); sfx('whoosh'); sfx('yell_' + e.type); G.trailType = e.type; G.launchT = G.t; }
     else if (e.e === 'splash') { sfx('splash', e.x); for (let i = 0; i < 6; i++) addFx({ k: 'drop', v: i % 3, x: e.x + (Math.random() - 0.5) * e.s, y: e.y, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 0.8, s: 0.12 + Math.random() * 0.1, g: true, wet: true }); addFx({ k: 'ring', x: e.x, y: e.y, life: 1.2, s: Math.max(0.6, e.s * 1.6) }); }
     else if (e.e === 'chest') { sfx('coin', e.x); sfx('crown', e.x); addFx({ k: 'chest', x: e.x, y: e.y, life: 1.6, s: 0.9 }); for (let n = 0; n < 6; n++) addFx({ k: 'acorn', x: e.x, y: e.y, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 2.5, life: 1.1, s: 0.26, g: true }); goldStars(e.x, e.y, 4, 4);
       const i = G.li; if (!special(i) && !SAVE.chests[i]) { SAVE.chests[i] = true; S.acorns += 8; const h = chestHat(i); if (h && !SAVE.hats.includes(h.k)) { SAVE.hats.push(h.k); G.banner = { text: 'NEW HAT: ' + h.name + '!', sub: 'WEAR IT IN THE COTTAGE ON THE RIVER MAP', t: 0, hat: h.k }; } else popText(e.x, e.y + 0.8, 'TOLL CHEST! +8', true); save(); } else { S.acorns += 2; popText(e.x, e.y + 0.8, 'TOLL CHEST! +2', true); } }
@@ -541,7 +541,11 @@ function drawSling(front) {
   const z = G.cam.z; const S = G.S; const [bx, by] = W2S(0, 0); const top = SIM.SLING.y;
   const sp = SPR.sling;
   const pull = canAim() ? aimPull() : (G.aim.drag ? aimPull() : { x: 0, y: 0 });
-  const [rx, ry] = W2S(SIM.SLING.x + pull.x, top + pull.y);
+  let [rx, ry] = W2S(SIM.SLING.x + pull.x, top + pull.y);
+  const ty = canAimOrHop() && G.hop < 0.03 ? G.S.queue[0] : null; const pose = ty && SPR['hero_' + ty + '_pull_0']; const pr = pose ? SIM.HERO[ty].r * z : 0;
+  // painted pouch: the bands hook onto its rims instead of one middle point
+  // painted pouch: both bands run behind it (drawn before the hero) and hook on out of sight
+  const fx2 = rx, fy2 = pose ? ry - 0.3 * pr : ry, bx2 = rx, by2 = fy2;
   const tipX = sp ? 1.19 : 0.55, tipY = sp ? 3.28 : top + 0.17; const [lx, ly] = W2S(-tipX, tipY), [qx, qy] = W2S(tipX, tipY);
   if (!front) {
     if (sp) ctx.drawImage(sp, bx - 1.77 * z, by - 3.5 * z, 3.4 * z, 3.55 * z);
@@ -551,11 +555,23 @@ function drawSling(front) {
       ctx.strokeStyle = SHADOW('#9a6537'); ctx.lineWidth = 0.18 * z; ctx.beginPath(); ctx.moveTo(bx + 0.12 * z, by); ctx.lineTo(bx + 0.12 * z, by - 1.5 * z); ctx.stroke();
     }
     // back band
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.16 * z + 3; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(rx, ry); ctx.stroke(); ctx.strokeStyle = '#6f8f34'; ctx.lineWidth = 0.16 * z; ctx.stroke();
-  } else {
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.18 * z + 3; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(rx, ry); ctx.stroke(); ctx.strokeStyle = '#7fa23c'; ctx.lineWidth = 0.18 * z; ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.16 * z + 3; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(bx2, by2); ctx.stroke(); ctx.strokeStyle = '#6f8f34'; ctx.lineWidth = 0.16 * z; ctx.stroke();
+    if (pose) { ctx.strokeStyle = INK; ctx.lineWidth = 0.18 * z + 3; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(fx2, fy2); ctx.stroke(); ctx.strokeStyle = '#7fa23c'; ctx.lineWidth = 0.18 * z; ctx.stroke(); }
+  } else if (!pose) {
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.18 * z + 3; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(fx2, fy2); ctx.stroke(); ctx.strokeStyle = '#7fa23c'; ctx.lineWidth = 0.18 * z; ctx.stroke();
     blob(ctx, rx, ry, 0.32 * z, 0.2 * z, '#8a5530', 2);
   }
+}
+// coloured ribbon behind each hero in flight (its own colours; never white lines)
+const TRAIL_COL = { bristle: ['rgba(201,119,58,0.75)', '#c9773a', '#f2b45a'], cobble: ['rgba(143,160,74,0.75)', '#7d9a3c', '#c9cf7a'], puff: ['rgba(242,167,195,0.8)', '#ee9cbc', '#ffd4e4'], wick: ['rgba(255,138,42,0.8)', '#ff7a1a', '#ffd24a'], thistle: ['rgba(217,168,90,0.75)', '#c98fd0', '#f0cf8a'] };
+function drawRibbons(z, t) {
+  G.S.heroes.forEach((b) => { const u = b.getUserData(); if (u.hitT && t - (u.ht || t) > 0.4) { u.rib = null; return; } const p = b.getPosition(); const r = u.rib || (u.rib = []);
+    const l = r[r.length - 1]; if (!l || Math.hypot(l[0] - p.x, l[1] - p.y) > 0.12) { r.push([p.x, p.y]); if (r.length > 16) r.shift(); }
+    if (r.length < 3) return; const col = TRAIL_COL[u.type] || TRAIL_COL.bristle; const pts = r.concat([[p.x, p.y]]).map((q) => W2S(q[0], q[1])); const n = pts.length;
+    const fade = u.hitT ? clamp(1 - (t - u.ht) / 0.4, 0, 1) : 1; const R = SIM.HERO[u.type].r * (u.r / SIM.HERO[u.type].r) * z;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [[col[1], 0.62], [col[2], 0.3]].forEach(([c2, wk]) => { for (let i = 1; i < n; i++) { const f = i / (n - 1); ctx.globalAlpha = fade * f * 0.85; ctx.strokeStyle = c2; ctx.lineWidth = Math.max(1, R * 2 * wk * f); ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); } });
+    ctx.restore(); });
 }
 const GROUND_Y = 0.02; // top of the turf on the left bank (feet go here)
 function drawWorld() {
@@ -565,7 +581,8 @@ function drawWorld() {
   drawGround(lv, lv.area);
   // last shot's trail
   ctx.fillStyle = 'rgba(58,31,61,0.45)'; G.lastShotTrail.forEach((p, i) => { if (i % 2) return; const [x, y] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, z * 0.06), 0, 7); ctx.fill(); });
-  ctx.fillStyle = 'rgba(255,248,236,0.8)'; G.trail.forEach((p) => { const [x, y] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, z * 0.07), 0, 7); ctx.fill(); });
+  const tc = TRAIL_COL[G.trailType] || TRAIL_COL.bristle; ctx.fillStyle = tc[0]; G.trail.forEach((p) => { const [x, y] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, z * 0.07), 0, 7); ctx.fill(); });
+  drawRibbons(z, t);
   drawSling(false);
   // waiting heroes on the log
   const [lgx, lgy] = W2S(-4.3, 0.35); ctx.save(); ctx.translate(lgx, lgy); const lw2 = 3.6 * z, lh = 0.7 * z;
@@ -580,7 +597,15 @@ function drawWorld() {
   if (onSling) { // hop from the log to the pouch
     const r = SIM.HERO[onSling].r; const pull = canAim() ? aimPull() : { x: 0, y: 0 }; const k = clamp(1 - G.hop, 0, 1);
     const hx = lerp(-3.0, SIM.SLING.x + pull.x, k), hy = lerp(GROUND_Y + r, SIM.SLING.y + pull.y, k) + Math.sin(k * Math.PI) * 1.5;
-    const [x, y] = W2S(hx, hy); ctx.save(); ctx.translate(x, y); drawHero(ctx, onSling, r * z, t, { fly: k > 0.95 && onSling !== 'wick' }); ctx.restore();
+    const [x, y] = W2S(hx, hy); ctx.save(); ctx.translate(x, y);
+    if (k > 0.97 && SPR['hero_' + onSling + '_pull_0']) { // sat in the pouch: pose by how far it is pulled, squashed along the pull, trembling at full stretch
+      const f = clamp(Math.hypot(pull.x, pull.y) / SIM.SLING.maxPull, 0, 1); const st = f < 0.35 ? 0 : f < 0.75 ? 1 : 2; const land = clamp(1 - (G.inPouchT || 0) / 0.18, 0, 1);
+      if (f > 0.88) ctx.translate((Math.random() - 0.5) * r * z * 0.07, (Math.random() - 0.5) * r * z * 0.05);
+      const ax = f > 0.05 ? Math.atan2(-pull.y, pull.x) : Math.PI / 2; let la = ax + Math.PI; if (la > Math.PI) la -= Math.PI * 2; const sq = 0.16 * f + 0.22 * land * Math.sin(land * Math.PI);
+      ctx.rotate(ax); ctx.scale(1 - sq, 1 + sq * 0.7); ctx.rotate(-ax); ctx.rotate(clamp(la, -1.2, 1.2) * 0.25 * f);
+      drawHero(ctx, onSling, r * z, t, { pull: st });
+    } else drawHero(ctx, onSling, r * z, t, { fly: k > 0.95 && onSling !== 'wick' });
+    ctx.restore();
   }
   // aim arc
   if (canAim() && (G.aim.drag || G.kbAim)) {
@@ -600,7 +625,12 @@ function drawWorld() {
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
     ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); });
   // heroes in flight
-  S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity(); if (u.type === 'wick' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, vv.x)); else if (u.type === 'thistle' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, Math.abs(vv.x) + 0.01) * 0.35); else ctx.rotate(-b.getAngle()); const sc = u.r / SIM.HERO[u.type].r; ctx.scale(sc, sc); drawHero(ctx, u.type, SIM.HERO[u.type].r * z, t, { mood: u.hitT ? 'dizzy' : null, fly: true }); ctx.restore(); });
+  S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
+    if (u.lt == null) u.lt = t; const age = t - u.lt; const va = -Math.atan2(vv.y, vv.x); const blur = !u.hitT && age < 0.13 && Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05 && SPR['hero_' + u.type + '_blur'];
+    if (!u.hitT && age < 0.6) { const s2 = 1 + 0.42 * Math.exp(-age * 8) * Math.cos(age * 24); ctx.rotate(va); ctx.scale(s2, 1 / s2); ctx.rotate(-va); } // pop long and thin, then wobble back round
+    if (u.hitT) { if (u.ht == null) u.ht = t; const e2 = 0.3 * Math.exp(-(t - u.ht) * 10) * Math.cos((t - u.ht) * 30); if (Math.abs(e2) > 0.01) ctx.scale(1 + e2, 1 - e2); } // squash on the first bump
+    if (blur || (u.type === 'wick' && !u.hitT)) ctx.rotate(va); else if (u.type === 'thistle' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, Math.abs(vv.x) + 0.01) * 0.35); else ctx.rotate(-b.getAngle());
+    const sc = u.r / SIM.HERO[u.type].r; ctx.scale(sc, sc); drawHero(ctx, u.type, SIM.HERO[u.type].r * z, t, { mood: u.hitT ? 'dizzy' : null, fly: true, blur: !!blur }); ctx.restore(); });
   ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
   drawSling(true);
   // fire on burning pieces
