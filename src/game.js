@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.2';
+const VERSION = 'v3.3';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -80,7 +80,7 @@ window.addEventListener('resize', resize);
 // ---------- level flow ----------
 function levelAt(i) { return i === DAILY ? G.dailyLevel : i === WEEKLY ? G.weeklyLevel : i === GAUNTLET ? G.gauntletLevel : LEVELS[i]; }
 const needsTeam = (i) => (i >= 6 || i === WEEKLY) && !params.has('level');
-function startLevel(i, team) {
+function startLevel(i, team) { G.mapChecked = false;
   if (!team && needsTeam(i)) { openTeam(i); return; }
   G.li = i; let lv = levelAt(i); if (team) lv = Object.assign({}, lv, { heroes: team }); G.lastTeam = team || null; const B = SAVE.boosts || {}; G.boostsOn = Object.assign({}, B); SAVE.boosts = {}; save(); // shop boosts last one bridge
   G.S = SIM.create(lv, { speedK: B.pull ? 1.12 : 1, up: SAVE.up, boons: i === GAUNTLET && G.run ? G.run.boons || [] : [] }); G.boonPick = null; G.boonDue = null; if (B.hero) G.S.queue.push('bristle'); G.idleAim = 0; G.forceStep = 0; G.stamp = null; G.newCard = null;
@@ -864,7 +864,8 @@ function drawMap() {
   if (SPR.map) { const im = SPR.map; const kc = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * kc) / 2, (H - im.height * kc) / 2, im.width * kc, im.height * kc); ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.fillRect(0, 0, W, H); // whole map always in view, the same map dimmed behind it
     const k = Math.min(W / im.width, H / im.height) * 1.0; const w = im.width * k, h = im.height * k; G.mapRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; ctx.drawImage(im, G.mapRect.x, G.mapRect.y, w, h); }
   else { G.mapRect = null; ctx.fillStyle = '#efdcb6'; ctx.fillRect(0, 0, W, H); const R = rng(5); paintDabs(ctx, R, 0, 0, W, H, '#d9bf8f', 300, 60); paintDabs(ctx, R, 0, 0, W, H, '#fff3da', 200, 50); }
-  const pts = mapNodes(); const n = AREAS.length;
+  const pts = mapNodes(); const n = AREAS.length; const tM = G.t;
+  if (G.mapRect && SPR.map) { if (!G.mapChecked) { G.mapChecked = true; mapUnlockCheck(); if (G.selT == null) { G.selT = G.t; G.selFor = G.mapSel; } } mapWater(tM); mapLandmarks(tM); mapWeather(tM); }
   if (!SPR.map) {
     AREAS.forEach((A, i) => { ctx.fillStyle = A.hill; ctx.globalAlpha = 0.14; ctx.fillRect(W * (0.02 + i * 0.24), H * 0.18, W * 0.235, H * 0.74); ctx.globalAlpha = 1; });
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(0, pts[0][1] + 40 * u); pts.forEach((p) => ctx.lineTo(p[0], p[1] + 40 * u)); ctx.lineTo(W, pts[pts.length - 1][1] + 40 * u);
@@ -877,11 +878,12 @@ function drawMap() {
   pts.forEach((p, i) => {
     const open = unlocked(i), sel = i === G.mapSel, done = (SAVE.stars[i] || 0) > 0; const r = (sel ? 30 : 24) * u;
     if (sel) { ctx.beginPath(); ctx.ellipse(p[0], p[1] + r * 0.5, r * 1.5, r * 0.6, 0, 0, 7); ctx.fillStyle = 'rgba(245,197,66,0.45)'; ctx.fill(); }
+    const sb = sel ? mapSignBounce(i) : 1; ctx.save(); ctx.translate(p[0], p[1] + r * 0.4); ctx.scale(2 - sb, sb); ctx.translate(-p[0], -p[1] - r * 0.4);
     if (done && SPR.sign_broken_l && SPR.sign_broken_r) { // the toll sign lies snapped in two
       const a = SPR.sign_broken_l, b = SPR.sign_broken_r, w = r * 1.3; ctx.save(); ctx.translate(p[0] - w * 0.45, p[1]); ctx.rotate(-0.35); ctx.drawImage(a, -w / 2, -w * a.height / a.width / 2, w, w * a.height / a.width); ctx.restore(); ctx.save(); ctx.translate(p[0] + w * 0.5, p[1] + 3 * u); ctx.rotate(0.3); ctx.drawImage(b, -w / 2, -w * b.height / b.width / 2, w, w * b.height / b.width); ctx.restore();
     } else if (SPR.sign) { const im = SPR.sign, w = r * 2.3, h = w * im.height / im.width; if (!open) { ctx.globalAlpha = 0.55; ctx.filter = 'grayscale(1)'; } ctx.drawImage(im, p[0] - w / 2, p[1] - h * 0.6, w, h); ctx.filter = 'none'; ctx.globalAlpha = 1; if (LEVELS[i].boss && open) { const c = SPR.crown; if (c) { const cw = r * 1.3; ctx.drawImage(c, p[0] - cw / 2, p[1] - h * 0.6 - cw * 0.5, cw, cw * c.height / c.width); } } }
     else { blob(ctx, p[0], p[1], r, r, open ? (LEVELS[i].boss ? '#a0452e' : '#b8763d') : '#9a929e', 3); }
-    if (!open) outlinedText('?', p[0], p[1], 20 * u, '#fff8ec');
+    ctx.restore(); if (!open) outlinedText('?', p[0], p[1], 20 * u, '#fff8ec');
     const st = SAVE.stars[i] || 0; for (let s2 = 0; s2 < 3; s2++) star(ctx, p[0] + (s2 - 1) * 16 * u, p[1] + r + 12 * u, 7 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
     if (!G.shop) G.buttons.push({ id: 'node' + i, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (!open && gateFor(i) && (SAVE.stars[i - 1] || 0) > 0) { G.gateMsg = 2.5; sfx('back'); return; } if (!open || G.walk) return; if (G.mapSel === i) mapPress('a'); else { mapWalk(i); sfx('tick'); } } });
   });
@@ -890,11 +892,16 @@ function drawMap() {
     const h = (need ? 46 : 34) * u, w = h * im.width / im.height; ctx.save(); if (!need) { ctx.globalAlpha = 0.55; ctx.translate(x, y); ctx.rotate(-0.4); ctx.drawImage(im, -w / 2, -h / 2, w, h); } else { ctx.drawImage(im, x - w / 2, y - h * 0.75, w, h); } ctx.restore();
     if (need) { star(ctx, x - 14 * u, y + 14 * u, 8 * u, '#f5c542', 1.5); outlinedText(totalStars() + '/' + need, x + 6 * u, y + 15 * u, 13 * u, '#fff8ec', 'left'); } });
   if (G.gateMsg > 0) { G.gateMsg -= 1 / 60; const need = gateFor(G.mapSel + 1); if (need) { plaque(W / 2 - 230 * u, H * 0.2, 460 * u, 58 * u, { inner: '#fff1d6' }); text('THE STAR GATE IS LOCKED', W / 2, H * 0.2 + 20 * u, 17 * u); text('YOU NEED ' + need + ' STARS (YOU HAVE ' + totalStars() + '). WIN MORE STARS ON THE BRIDGES', W / 2, H * 0.2 + 42 * u, 11 * u, '#7a3b3b', 'center', '800', 440 * u); } }
+  if (G.mapRect && SPR.map) mapFoes(tM, pts);
   // the heroes walk the road together to the chosen bridge
   const f = G.walk ? lerp(G.walk.from, G.walk.to, ease(Math.min(1, G.walk.t))) : G.mapSel;
   const team = ['bristle', 'cobble', 'puff', 'wick'].concat((SAVE.stars[5] || 0) > 0 || G.mapSel >= 6 ? ['thistle'] : []);
   const dir = G.walk && G.walk.to < G.walk.from ? -1 : 1;
-  team.slice().reverse().forEach((ty, j0) => { const j = team.length - 1 - j0; const q = mapPoint(pts, clamp(f - dir * j * 0.16, 0, pts.length - 1)); const hop = G.walk ? Math.abs(Math.sin(G.t * 10 + j)) * 10 * u : 0; ctx.save(); ctx.translate(q[0] - dir * j * 4 * u, q[1] - 30 * u - hop); if (dir < 0) ctx.scale(-1, 1); drawHero(ctx, ty, (j ? 13 : 16) * u, G.t + j * 0.3, { idle: true }); ctx.restore(); });
+  const cheer = G.arriveT != null && G.t - G.arriveT < 1.3; const lead = mapPoint(pts, clamp(f, 0, pts.length - 1));
+  team.slice().reverse().forEach((ty, j0) => { const j = team.length - 1 - j0; if (ty === 'thistle' && !G.walk) { // Thistle circles over the team while it waits
+      const a = G.t * 1.4; ctx.save(); ctx.translate(lead[0] + Math.cos(a) * 46 * u, lead[1] - 78 * u + Math.sin(a) * 12 * u); if (-Math.sin(a) < 0) ctx.scale(-1, 1); drawHero(ctx, ty, 12 * u, G.t, { fly: true }); ctx.restore(); return; }
+    const q = mapPoint(pts, clamp(f - dir * j * 0.16, 0, pts.length - 1)); const hop = G.walk ? Math.abs(Math.sin(G.t * 10 + j)) * 10 * u : cheer ? Math.abs(Math.sin((G.t - G.arriveT) * 9 + j)) * 8 * u : 0; ctx.save(); ctx.translate(q[0] - dir * j * 4 * u, q[1] - 30 * u - hop); if (dir < 0) ctx.scale(-1, 1); drawHero(ctx, ty, (j ? 13 : 16) * u, G.t + j * 0.3, { idle: true, cheer: cheer && j % 2 === 0 }); ctx.restore(); });
+  if (G.mapRect && SPR.map) { mapGeese(tM); mapFrame(tM); mapUnlockDraw(u, pts); mapStarsDraw(u); mapPreview(u, pts); }
   // top bar: title, acorns, back
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: '#6b3f2a' }); text('THE RIVER WEND', W / 2, 16 + 27 * u, 24 * u);
   acornIcon(12 + 56 * u + 26 * u, 12 + 28 * u, 15 * u); outlinedText(String(SAVE.acorns || 0), 12 + 56 * u + 46 * u, 13 + 28 * u, 18 * u, '#fff8ec', 'left');
@@ -909,7 +916,8 @@ function drawMap() {
   const by = H - bs - 14 * u; const lx = 12;
   arcadeButton('weekly', lx, by - (bs + 20 * u) * 2, bs, 'red', imgIcon('ic_weekly'), () => mapPress('lb')); outlinedText('WEEKLY' + (SAVE.weekly[weekKey().key] ? ' ✓' : ''), lx + bs / 2, by - (bs + 20 * u) * 2 + bs + 8 * u, 12 * u, '#fff8ec');
   arcadeButton('gauntlet', lx, by - (bs + 20 * u), bs, 'orange', imgIcon('ic_gauntlet'), () => mapPress('rb')); outlinedText('GAUNTLET' + (SAVE.gauntlet.n ? ' ' + SAVE.gauntlet.n : ''), lx + bs / 2, by - (bs + 20 * u) + bs + 8 * u, 12 * u, '#fff8ec');
-  arcadeButton('cottage', lx, by, bs, 'green', imgIcon('ic_cottage'), () => mapPress('start')); outlinedText('COTTAGE', lx + bs / 2, by + bs + 8 * u, 12 * u, '#fff8ec');
+  if (!SAVE.weekly[weekKey().key]) { const pk = (G.t * 0.8) % 1; ctx.strokeStyle = 'rgba(245,197,66,' + (1 - pk) * 0.8 + ')'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(lx + bs / 2, by - (bs + 20 * u) * 2 + bs / 2, bs * (0.5 + pk * 0.3), 0, 7); ctx.stroke(); }
+  arcadeButton('cottage', lx, by, bs, 'green', imgIcon('ic_cottage'), () => mapPress('start')); mapButtonLife(u, G.t, bs, lx, by); outlinedText('COTTAGE', lx + bs / 2, by + bs + 8 * u, 12 * u, '#fff8ec');
   outlinedText(totalStars() + ' / ' + LEVELS.length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
   if (G.shop) drawShop(u);
 }
@@ -1028,7 +1036,7 @@ function frame(now) {
   pollPad(dt); if (navigator.getGamepads && [...navigator.getGamepads()].some((p) => p && p.connected)) PAD.used = true;
   if (G.scene === 'play' && !G.paused) { aimHeld(dt); for (let i = 0; i < (G.turbo || 1); i++) { updatePlay(G.turbo ? 1 / 60 : dt); updateFx(dt); } if (G.banner) G.banner.t += dt; if (G.hint > 0 && G.S.state !== 'aim') G.hint -= dt; }
   if (G.scene === 'intro') G.introT2 = (G.introT2 || 0) + dt;
-  if (G.walk) { G.walk.t += dt * 1.6; if (G.walk.t >= 1) G.walk = null; }
+  if (G.walk) { G.walk.t += dt * 1.6; if (G.walk.t >= 1) { G.walk = null; G.arriveT = G.t; G.selT = G.t; G.selFor = G.mapSel; } }
   render();
   requestAnimationFrame(frame);
 }
