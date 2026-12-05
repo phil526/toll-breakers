@@ -39,9 +39,9 @@ function drawHero(c, type, r, t, opts) {
   opts = opts || {}; const lw = Math.max(1.2, r * 0.11);
   const hatOf = () => { const hat = opts.hat !== undefined ? opts.hat : (typeof HAT_ON !== 'undefined' ? HAT_ON : null); return hat && SPR['hat_' + hat]; };
   // sitting in the sling pouch: painted pull-back poses (ready / bracing / full pull), pouch included; (0,0) = the pouch
-  if (opts.pull != null && SPR['hero_' + type + '_pull_0']) { const ref = SPR['hero_' + type + '_pull_0'], sp = SPR['hero_' + type + '_pull_' + opts.pull] || ref;
+  if (opts.pull != null && SPR['hero_' + type + '_pull_0']) { const ref = SPR['hero_' + type + '_pull_0'], sp = SPR['hero_' + type + '_pull_' + opts.pull] || SPR['hero_' + type + '_pull_' + parseInt(opts.pull)] || ref; const pn = parseInt(opts.pull);
     const k = 3.3 * r / ref.width, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w * 0.5, -h * 0.66, w, h);
-    const hs = hatOf(); if (hs) { const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; c.drawImage(hs, (0.12 + (HAT_DX[type] || 0) * 0.5) * r - hw2 / 2, -h * 0.66 + h * 0.06 * (1 + opts.pull) - hh2 * 0.72, hw2, hh2); }
+    const hs = hatOf(); if (hs) { const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; c.drawImage(hs, (0.12 + (HAT_DX[type] || 0) * 0.5) * r - hw2 / 2, -h * 0.66 + h * 0.06 * (1 + pn) - hh2 * 0.72, hw2, hh2); }
     return; }
   // in flight: painted 4-frame cycle, and a stretched launch frame for the first instant
   const cyc = SPR['hero_' + type + '_flyc_0'];
@@ -58,6 +58,8 @@ function drawHero(c, type, r, t, opts) {
   if (opts.fly && opts.mood === 'dizzy' && SPR['hero_' + type + '_ball']) sp = SPR['hero_' + type + '_ball'];
   else if (opts.mood === 'dizzy' && SPR['hero_' + type + '_dizzy'] && (!opts.fly || type !== 'wick')) sp = SPR['hero_' + type + '_dizzy'];
   else if (opts.fly && SPR['hero_' + type + '_flap_0']) sp = fr('flap', 4, 10) || base;
+  else if (!opts.fly && opts.cover && SPR['hero_' + type + '_cover']) sp = SPR['hero_' + type + '_cover'];
+  else if (!opts.fly && opts.walk != null && SPR['hero_' + type + '_walk_0']) sp = SPR['hero_' + type + '_walk_' + (opts.walk % 2)] || base;
   else if (!opts.fly && opts.cheer && SPR['hero_' + type + '_cheer']) sp = SPR['hero_' + type + '_cheer'];
   else if (!opts.fly && opts.idle && SPR['hero_' + type + '_idle_0']) sp = fr('idle', 4, 6) || base;
   if (sp) { const ref = (sp !== base && !(opts.fly && type === 'wick') && SPR['hero_' + type + '_idle_0']) || base; const big = Math.max(ref.width, ref.height); const k = (opts.fly ? (type === 'wick' ? 3.6 : 2.45) : 2.6) * r / (type === 'wick' && opts.fly ? base.width : big); const w = sp.width * k, h = sp.height * k;
@@ -93,15 +95,19 @@ function drawHero(c, type, r, t, opts) {
     eye(c, -r * 0.25, r * 0.05, r * 0.15, 1, opts.mood); eye(c, r * 0.3, r * 0.05, r * 0.15, 1, opts.mood);
   }
 }
+const FOE_POSE_K = 1 / 0.72; // the v3.2 foe pose sheets are stored at 72% to keep the page small
+// a painted foe pose centred on (0,0) at the foe's usual scale (used for the KO tumble)
+function drawFoePose(c, type, r, name) { const sp = SPR['foe_' + type + '_' + name]; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85 }[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }
 const FOE_COL = { goblin: '#e88a35', imp: '#8fae3e', mossback: '#d9893c', troll: '#8f97a6', tollmaw: '#8a8ea0' };
 function drawFoe(c, type, r, t, u) {
   const lw = Math.max(1.2, r * (type === 'troll' || type === 'tollmaw' ? 0.06 : 0.1));
   const hurt = u && u.hp < u.max * 0.5; const mood = u && u.dizzy > 0 ? 'dizzy' : (hurt ? 'dizzy' : 'cross'); const look = -1;
   const mo = u && u.mood; const base = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; // the newer pose sheets share one scale, so their neutral pose stands in for the cast-sheet sprite
-  const sp = (mo === 'ko' && (SPR['foe_' + type + '_ko'] || SPR['foe_' + type + '_dizzy'])) || (mo === 'scared' && SPR['foe_' + type + '_scared']) || (mo === 'angry' && SPR['foe_' + type + '_angry']) || (u && u.crowned && SPR.foe_tollmaw_crown) || (hurt && SPR['foe_' + type + '_dizzy']) || base;
-  if (sp) { const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85 }[type] || 2.6; const ref = (sp !== base && SPR['foe_' + type + '_n']) || base || sp; const k = wk * r / ref.width * (sp.kscale || 1); const w = sp.width * k, h = sp.height * k; const sq = 1 + Math.sin(t * 3 + r * 5) * 0.025;
+  const ps = u && u.pose && SPR['foe_' + type + '_' + u.pose]; const hurtStars = hurt && !(u && u.pose && ps && u.pose !== 'wet');
+  const sp = ps || (mo === 'ko' && (SPR['foe_' + type + '_ko'] || SPR['foe_' + type + '_dizzy'])) || (mo === 'scared' && SPR['foe_' + type + '_scared']) || (mo === 'angry' && SPR['foe_' + type + '_angry']) || (u && u.crowned && SPR.foe_tollmaw_crown) || (hurt && SPR['foe_' + type + '_dizzy']) || base;
+  if (sp) { const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85 }[type] || 2.6; const ref = (sp !== base && SPR['foe_' + type + '_n']) || base || sp; const k = wk * r / ref.width * (sp.kscale || 1) * (ps ? FOE_POSE_K : 1); const w = sp.width * k, h = sp.height * k; const sq = 1 + Math.sin(t * 3 + r * 5) * 0.025;
     c.save(); c.translate(0, r); c.scale(1 / sq, sq); c.drawImage(sp, -w / 2, -h * 1.0 + r * 0.12, w, h); c.restore();
-    if (hurt) { c.fillStyle = '#f5c542'; for (let i = 0; i < 3; i++) { const a = t * 4 + i * 2.1; star(c, Math.cos(a) * r * 0.7, -r * 0.95 + Math.sin(a) * r * 0.2, r * 0.16, '#f5c542', 1); } }
+    if (hurtStars || (hurt && !ps)) { c.fillStyle = '#f5c542'; for (let i = 0; i < 3; i++) { const a = t * 4 + i * 2.1; star(c, Math.cos(a) * r * 0.7, -r * 0.95 + Math.sin(a) * r * 0.2, r * 0.16, '#f5c542', 1); } }
     return; }
   const col = FOE_COL[type]; const breathe = 1 + Math.sin(t * 3 + r) * 0.02;
   c.save(); c.scale(1, breathe);

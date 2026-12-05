@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const SOL = require('./solutions.jso
   const p = await b.newPage({ viewport: { width: 1280, height: 720 }, userAgent: ua }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   for (const i of Object.keys(SOL)) {
     await p.goto('http://localhost:8765/index.html?level=' + i); await p.waitForTimeout(300);
-    await p.evaluate(() => { __tb.G.turbo = 6; __tb.G.introT = 0; __tb.G.hop = 0; });
+    await p.evaluate(() => { __tb.G.turbo = 6; __tb.G.noBoons = true; __tb.G.introT = 0; __tb.G.hop = 0; });
     for (const sh of SOL[i].shots) {
       await p.waitForFunction(() => __tb.ready() || __tb.G.result, null, { timeout: 60000 });
       if (await p.evaluate(() => !!__tb.G.result)) break;
