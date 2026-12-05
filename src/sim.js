@@ -22,8 +22,8 @@ SIM.MAT = {
 };
 // ---- foes ----
 SIM.FOE = {
-  goblin:   { r: 0.42, density: 0.9, hp: 24, score: 5000 },
-  imp:      { r: 0.36, density: 0.8, hp: 18, score: 5000 },
+  goblin:   { r: 0.42, density: 0.9, hp: 10, score: 5000 },
+  imp:      { r: 0.36, density: 0.8, hp: 10, score: 5000 },
   mossback: { r: 0.62, density: 1.1, hp: 55, score: 7000 },
   troll:    { r: 0.95, density: 1.0, hp: 120, score: 10000 },
   tollmaw:  { r: 1.45, density: 1.0, hp: 320, score: 25000 },
@@ -145,7 +145,7 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     if (other && other.kind === 'hero') k *= (other.type === 'cobble' && u.m === 'stone') ? 1.8 : (other.type === 'bristle' && u.m === 'reed') ? 1.6 : 1.15;
     if (u.m === 'moss') k *= (other && other.kind === 'hero' && other.type === 'cobble') ? 12 : 0.3;
     if (u.m === 'ice' && other && other.kind === 'hero') k *= 1.3;
-    if (u.kind === 'foe') k *= 0.9;
+    if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp') ? 1.25 : 0.9; // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
     u.hp -= k;
     if (k > 1.5) S.events.push({ e: 'hit', x: pt ? pt.x : body.getPosition().x, y: pt ? pt.y : body.getPosition().y, m: u.m || 'foe', k, foe: u.kind === 'foe' ? u.t : null });
     if (u.hp <= 0) SIM.kill(S, body, u);
