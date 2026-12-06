@@ -33,7 +33,7 @@ function eye(c, x, y, s, look, mood) {
 
 // ---------- actors (drawn in a unit box: radius r in pixels, centre 0,0) ----------
 const HERO_COL = { bristle: '#8a5a33', cobble: '#9a9aa2', puff: '#f4eee6', wick: '#f06a22' };
-const HAT_DX = { bristle: 0.1, cobble: 0, puff: 0, wick: -0.05, thistle: 0 }, HAT_DY = { bristle: 0.16, cobble: 0.02, puff: 0.12, wick: 0.22, thistle: 0.1 };
+const HAT_DX = { bristle: 0.1, cobble: 0, puff: 0, wick: -0.05, thistle: 0, burrow: 0.05, lily: 0.05, shellby: 0.35 }, HAT_DY = { bristle: 0.16, cobble: 0.02, puff: 0.12, wick: 0.22, thistle: 0.1, burrow: 0.18, lily: 0.2, shellby: 0.25 };
 const FLY_PX = { bristle: 128, cobble: 132, puff: 118, wick: 78, thistle: 112 }; // size of the body (px) on the flying sheet
 function drawHero(c, type, r, t, opts) {
   opts = opts || {}; const lw = Math.max(1.2, r * 0.11);
@@ -55,7 +55,8 @@ function drawHero(c, type, r, t, opts) {
   const fr = (name, n, fps) => SPR['hero_' + type + '_' + name + '_' + (Math.floor(t * fps) % n)];
   const base = (opts.fly && SPR['hero_' + type + '_fly']) || SPR['hero_' + type];
   let sp = base;
-  if (opts.fly && opts.mood === 'dizzy' && SPR['hero_' + type + '_ball']) sp = SPR['hero_' + type + '_ball'];
+  if (opts.pose && SPR['hero_' + type + '_' + opts.pose]) sp = SPR['hero_' + type + '_' + opts.pose]; // a painted special-move pose (Burrow's dive, Shellby's roll)
+  else if (opts.fly && opts.mood === 'dizzy' && SPR['hero_' + type + '_ball']) sp = SPR['hero_' + type + '_ball'];
   else if (opts.mood === 'dizzy' && SPR['hero_' + type + '_dizzy'] && (!opts.fly || type !== 'wick')) sp = SPR['hero_' + type + '_dizzy'];
   else if (opts.fly && SPR['hero_' + type + '_flap_0']) sp = fr('flap', 4, 10) || base;
   else if (!opts.fly && opts.cover && SPR['hero_' + type + '_cover']) sp = SPR['hero_' + type + '_cover'];
