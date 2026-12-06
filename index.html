@@ -2161,7 +2161,7 @@ function drawQuickSign(u) { const bs = Math.round(56 * u), x = W - bs - 12, y = 
 
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.6';
+const VERSION = 'v4.6.1';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -2299,7 +2299,7 @@ function updatePlay(dt) {
     const rb = (S.level.area >= 1 || special(G.li)) && S.rebuilt < 3 && canAim() && SIM.foesLeft(S) && S.used > 0;
     if (rb) { G.idleAim += dt; if (G.idleAim > 6 && G.idleAim - dt <= 6) { G.warnT = 2.4; sfx('goblin', G.cam.x + G.viewW * 0.8); } if (G.idleAim > 10) { G.idleAim = 0; const n0 = S.n; if (SIM.rebuildOne(S)) { G.forceStep = 1.6; if (G.rec) G.rec.log.push({ n: n0, a: 'R' }); } } }
     if (G.warnT > 0) G.warnT -= dt; if (G.forceStep > 0) G.forceStep -= dt;
-    if (!SIM.idle(S) || S.rafts.length || G.forceStep > 0) { while (G.slowAcc >= 1) { G.slowAcc -= 1; SIM.step(S, 1 / 60); if (dt > 1 / 40 && S.state !== 'aim' && G.slow <= 0) SIM.step(S, 1 / 60); if (G.ff && S.state === 'fly' && G.slow <= 0) { SIM.step(S, 1 / 60); SIM.step(S, 1 / 60); } } } // G.ff: tap after the hit to fast-forward (3 steps a frame, same physics) else G.slowAcc = 0; // catch up a little on slow frames
+    if (!SIM.idle(S) || S.rafts.length || G.forceStep > 0) { while (G.slowAcc >= 1) { G.slowAcc -= 1; SIM.step(S, 1 / 60); if (dt > 1 / 40 && S.state !== 'aim' && G.slow <= 0) SIM.step(S, 1 / 60); if (G.ff && S.state === 'fly' && G.slow <= 0) { SIM.step(S, 1 / 60); SIM.step(S, 1 / 60); } } } else G.slowAcc = 0; // G.ff: tap after the hit to fast-forward (3 steps a frame, same physics). The else drops steps saved up while idle, so a shot never jumps ahead
     if (S.state === 'fly') { G.flyT = (G.flyT || 0) + 1 / 60; if (G.flyT >= 14) S.state = 'settle'; shotTick(); }
     updateRock(dt);
     const left = SIM.foesLeft(S);
