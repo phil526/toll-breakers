@@ -162,8 +162,9 @@ function drawFoe(c, type, r, t, u) {
   c.restore();
 }
 // ---------- fort pieces (size in pixels: hw, hh) ----------
-const MAT_COL = { chest: '#a0612e', wood: '#b8763d', stone: '#a9a6b0', reed: '#a9a64a', keg: '#a0452e', ice: '#cfe9f5', moss: '#8f9a6a', hay: '#e3c25a', rope: '#b89a6a', sign: '#c8955a' };
+const MAT_COL = { key: '#c9b27a', chest: '#a0612e', wood: '#b8763d', stone: '#a9a6b0', reed: '#a9a64a', keg: '#a0452e', ice: '#cfe9f5', moss: '#8f9a6a', hay: '#e3c25a', rope: '#b89a6a', sign: '#c8955a' };
 function drawPiece(c, u, hw, hh, t) {
+  if (u.m === 'key' && drawKeystone(c, u, hw, hh, t)) return;
   const dmg = 1 - u.hp / u.max; const lw = Math.max(1, Math.min(hw, hh) * 0.16, 1.2);
   if (u.m === 'rope' && SPR.pc_rope) { const im = SPR.pc_rope, w = hw * 2.2, h = w * im.height / im.width * 0.75; c.drawImage(im, -w / 2, -h * 0.4, w, h); return; }
   if (u.m === 'chest' && SPR.chest) { const im = SPR.chest, w = hw * 2.25, h = w * im.height / im.width; c.drawImage(im, -w / 2, hh * 1.05 - h, w, h); if (u.fire) { c.globalAlpha = Math.min(0.5, u.fire * 0.25); c.fillStyle = '#2a1018'; c.fillRect(-hw, -hh, hw * 2, hh * 2); c.globalAlpha = 1; } return; }
