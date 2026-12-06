@@ -11,29 +11,29 @@ function riverAt(f) { // f 0..1 along the river -> [x, y, angle]
 const CHIMNEYS = [[0.215, 0.175, 0], [0.45, 0.27, 1], [0.66, 0.13, 2], [0.135, 0.65, 0], [0.945, 0.29, 3]];
 const LANTERNS = [[0.762, 0.33], [0.808, 0.325], [0.835, 0.316], [0.866, 0.322], [0.555, 0.31], [0.665, 0.31]];
 const HERON = [0.41, 0.62];
-const MILL = [0.152, 0.312, 0.034]; // centre and radius (fraction of map width) of the painted mill wheel
+const MILL = [0.153, 0.31, 0.0245]; // centre and radius (fraction of map width) of the painted mill wheel
 function mspr(name, x, y, h, opts) { // draw a sticker centred on map point (x, y), h = height in map px
   const im = SPR[name]; if (!im) return; opts = opts || {}; const [sx, sy] = MS(x, y); const k = MK(); const hh = h * k, ww = hh * im.width / im.height;
-  ctx.save(); ctx.translate(sx, sy); if (opts.rot) ctx.rotate(opts.rot); if (opts.flip) ctx.scale(-1, 1); if (opts.a != null) ctx.globalAlpha = opts.a; if (opts.sx) ctx.scale(opts.sx, 1);
+  ctx.save(); ctx.translate(sx, sy); if (opts.squash) ctx.scale(opts.squash, 1); if (opts.rot) ctx.rotate(opts.rot); if (opts.flip) ctx.scale(-1, 1); if (opts.a != null) ctx.globalAlpha = opts.a; if (opts.sx) ctx.scale(opts.sx, 1);
   ctx.drawImage(im, -ww / 2, opts.bottom ? -hh : -hh / 2, ww, hh); ctx.restore(); ctx.globalAlpha = 1;
 }
 const fr2 = (t, fps) => Math.floor(t * fps) % 2;
 // 1 + 5: water: ripples flow downstream, a raft and a log drift by, lily pads bob, ducks paddle, goblins from beaten forts swim off
 function mapWater(t) {
   for (let i = 0; i < 14; i++) { const f = ((t * 0.018 + i / 14 + Math.sin(i * 7.3) * 0.03) % 1 + 1) % 1; const [x, y] = riverAt(f); const life = (t * 0.25 + i * 0.37) % 1;
-    mspr('map_rip_' + (i % 3), x + Math.sin(i * 3.1) * 0.006, y + Math.cos(i * 5.7) * 0.012, 14, { a: Math.sin(life * Math.PI) * 0.9 }); }
-  [[0.012, 0.1, 'map_raft', 30], [0.009, 0.55, 'map_log', 18]].forEach(([sp, ph, n, h]) => { const f = (t * sp + ph) % 1; const [x, y, a] = riverAt(f); mspr(n, x, y - 0.004, h, { rot: a * 0.6 + Math.sin(t * 1.3 + ph * 9) * 0.05, a: Math.min(1, Math.min(f, 1 - f) * 12) }); });
-  [[0.285, 0.565], [0.6, 0.5], [0.9, 0.53]].forEach(([x, y], i) => mspr('map_lily', x, y + Math.sin(t * 1.1 + i) * 0.002, 16, { rot: Math.sin(t * 0.6 + i * 2) * 0.08 }));
-  [[0.004, 0.3], [0.0035, 0.72]].forEach(([sp, ph], i) => { const f = (t * sp + ph) % 1; const [x, y] = riverAt(f); const dip = ((t * 0.4 + i * 0.5) % 1) < 0.18; mspr(dip ? 'map_duck_1' : 'map_duck_0', x + 0.004, y + 0.016 - i * 0.03, 15, { a: Math.min(1, Math.min(f, 1 - f) * 15) }); });
+    mspr('map_rip_' + (i % 3), x + Math.sin(i * 3.1) * 0.006, y + Math.cos(i * 5.7) * 0.012, 20, { a: Math.sin(life * Math.PI) * 0.9 }); }
+  [[0.012, 0.1, 'map_raft', 40], [0.009, 0.55, 'map_log', 26]].forEach(([sp, ph, n, h]) => { const f = (t * sp + ph) % 1; const [x, y, a] = riverAt(f); mspr(n, x, y - 0.004, h, { rot: a * 0.6 + Math.sin(t * 1.3 + ph * 9) * 0.05, a: Math.min(1, Math.min(f, 1 - f) * 12) }); });
+  [[0.285, 0.565], [0.6, 0.5], [0.9, 0.53]].forEach(([x, y], i) => mspr('map_lily', x, y + Math.sin(t * 1.1 + i) * 0.002, 21, { rot: Math.sin(t * 0.6 + i * 2) * 0.08 }));
+  [[0.004, 0.3], [0.0035, 0.72]].forEach(([sp, ph], i) => { const f = (t * sp + ph) % 1; const [x, y] = riverAt(f); const dip = ((t * 0.4 + i * 0.5) % 1) < 0.18; mspr(dip ? 'map_duck_1' : 'map_duck_0', x + 0.004, y + 0.016 - i * 0.03, 22, { a: Math.min(1, Math.min(f, 1 - f) * 15) }); });
   // a goblin swims away from each beaten bridge now and then (washed out of his fort)
   mapNodesNorm().forEach((p, i) => { if (!(SAVE.stars[i] > 0)) return; const c = (t * 0.07 + i * 0.29) % 1; if (c > 0.45) return; const k = c / 0.45;
-    mspr('map_swim_' + fr2(t + i, 3), p[0] + 0.012 + k * 0.05, p[1] + 0.045 + Math.sin(k * 9) * 0.004, 15, { a: Math.sin(k * Math.PI) }); });
+    mspr('map_swim_' + fr2(t + i, 3), p[0] + 0.012 + k * 0.05, p[1] + 0.045 + Math.sin(k * 9) * 0.004, 21, { a: Math.sin(k * Math.PI) }); });
   // the heron in the weir pool: stands, then spears a fish
-  const hc = (t * 0.17) % 1; mspr(hc > 0.82 && hc < 0.92 ? 'map_heron_1' : 'map_heron_0', HERON[0], HERON[1], 34, { bottom: true });
+  const hc = (t * 0.17) % 1; mspr(hc > 0.82 && hc < 0.92 ? 'map_heron_1' : 'map_heron_0', HERON[0], HERON[1], 50, { bottom: true });
 }
 // 2: landmarks: chimney smoke, the mill wheel, flickering lanterns and fireflies in the moonlit area
 function mapLandmarks(t) {
-  if (SPR.map_wheel) { const [x, y] = MILL; mspr('map_wheel', x, y, MILL[2] * 1318 * 2, { rot: t * 0.9 }); }
+  if (SPR.map_wheel) { const [x, y] = MILL; mspr('map_wheel', x, y, MILL[2] * 1318 * 2, { rot: t * 0.9, squash: 0.86 }); }
   CHIMNEYS.forEach(([x, y, s], ci) => { for (let i = 0; i < 4; i++) { const k = ((t * 0.22 + i / 4 + ci * 0.13) % 1); mspr('map_smoke', x + k * 0.02 + Math.sin(k * 5 + ci) * 0.004, y - k * 0.07, 9 + k * 16, { a: (1 - k) * 0.7 * Math.min(1, k * 5) }); } });
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; LANTERNS.forEach(([x, y], i) => { const [sx, sy] = MS(x, y); const r = (16 + Math.sin(t * 9 + i * 2.3) * 2 + Math.sin(t * 23 + i) * 1.5) * MK();
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r); g.addColorStop(0, 'rgba(255,200,110,0.45)'); g.addColorStop(1, 'rgba(255,150,60,0)'); ctx.fillStyle = g; ctx.fillRect(sx - r, sy - r, r * 2, r * 2); }); ctx.restore();
@@ -48,13 +48,13 @@ function mapWeather(t) {
 // 5: geese cross the sky now and then (drawn over everything but the frame)
 function mapGeese(t) {
   const c = (t / 26) % 1; if (c > 0.42) return; const k = c / 0.42; const wing = fr2(t, 4);
-  [[0, 0], [-0.03, 0.02], [-0.03, -0.02], [-0.06, 0.04], [-0.06, -0.04]].forEach(([dx, dy], i) => mspr('map_goose_' + ((wing + i) % 2), -0.1 + k * 1.25 + dx, 0.2 - k * 0.08 + dy, 18, {}));
+  [[0, 0], [-0.03, 0.02], [-0.03, -0.02], [-0.06, 0.04], [-0.06, -0.04]].forEach(([dx, dy], i) => mspr('map_goose_' + ((wing + i) % 2), -0.1 + k * 1.25 + dx, 0.2 - k * 0.08 + dy, 24, {}));
 }
 // 3: tiny foes on the bridges still to be won; Old Tollmaw shakes his pole on his gatehouse
 function mapFoes(t, pts) {
   pts.forEach((p, i) => { if (!unlocked(i) || (SAVE.stars[i] || 0) > 0) return; const boss = LEVELS[i].boss; const name = boss ? 'map_maw_' : 'map_gob_';
     if (!SPR[name + '0']) return; const k = MK(); const pace = boss ? 0 : Math.sin(t * 0.9 + i) * 7 * k; const flip = !boss && Math.cos(t * 0.9 + i) < 0;
-    const im = SPR[name + fr2(t + i * 0.3, boss ? 2.5 : 3)]; const h = (boss ? 42 : 24) * k * (G.mapSel === i ? 1.15 : 1), w = h * im.width / im.height;
+    const im = SPR[name + fr2(t + i * 0.3, boss ? 2.5 : 3)]; const h = (boss ? 48 : 30) * k * (G.mapSel === i ? 1.15 : 1), w = h * im.width / im.height;
     ctx.save(); ctx.translate(p[0] + (boss ? 28 : 24) * k + pace, p[1] + 4 * k); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore(); });
 }
 // 9: reeds and a branch frame the corners and sway; the whole map leans a touch towards the chosen bridge
