@@ -96,8 +96,8 @@ function mapUnlockDraw(u, pts) {
   if (U.snap >= 0 && t < 1.2) { const p = pts[U.snap]; if (t < 0.05) { sfx('crack'); sfx('wood'); } for (let i = 0; i < 6; i++) { const k = clamp(t / 0.9, 0, 1); const im = SPR['fx_dust_' + (i % 4)]; if (!im) continue; const a2 = i / 6 * Math.PI * 2; const r = (10 + k * 34) * u, s = (16 + k * 20) * u;
     ctx.globalAlpha = (1 - k) * 0.9; ctx.drawImage(im, p[0] + Math.cos(a2) * r - s / 2, p[1] + Math.sin(a2) * r * 0.5 - s / 2, s, s); } ctx.globalAlpha = 1; }
   if (U.opened >= 0) { const a = pts[U.from], b = pts[U.opened]; const k = clamp((t - 0.5) / 1.1, 0, 1); if (k > 0 && k < 1 && Math.floor(t * 10) !== Math.floor((t - 1 / 60) * 10)) sfx('tick');
-    for (let i = 0; i <= 14; i++) { const f = i / 14; if (f > k) break; const x = lerp(a[0], b[0], f), y = lerp(a[1], b[1], f) - Math.sin(f * Math.PI) * 10 * u; ctx.globalAlpha = t > 3 ? Math.max(0, 1 - (t - 3)) : 1; star(ctx, x, y, 4 * u, '#f5c542', 1); }
-    ctx.globalAlpha = 1; if (t > 1.6 && t < 1.65) { sfx('crown'); goldBurstMap(b); } if (t > 1.6 && t < 3.2) outlinedText('NEW BRIDGE OPEN!', b[0], b[1] - 70 * u - Math.min(1, t - 1.6) * 8 * u, 15 * u, '#f5c542'); }
+    // v4.7: the road itself inks in with paw prints (mapui.js muRoads), so no star dots here
+    if (t > 1.6 && t < 1.65) { sfx('crown'); goldBurstMap(b); } if (t > 1.6 && t < 3.2) outlinedText('NEW BRIDGE OPEN!', b[0], b[1] - 70 * u - Math.min(1, t - 1.6) * 8 * u, 15 * u, '#f5c542'); }
   if (t > 4) G.unlock = null;
 }
 function goldBurstMap(p) { G.mapStars = (G.mapStars || []).concat(Array.from({ length: 8 }, (_, i) => ({ x: p[0], y: p[1], vx: Math.cos(i / 8 * 7) * 90, vy: -60 - Math.random() * 80, t: 0 }))); }
