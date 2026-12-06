@@ -40,7 +40,7 @@ const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const rr = (a, b) => a + Math.random() * (b - a);
 // game sound name -> [clip, gain, pitch low, pitch high, shortest gap between plays]
 const SFX = {
-  yell_bristle: ['yell_bristle', 0.55, 0.97, 1.06], yell_cobble: ['yell_cobble', 0.6, 0.95, 1.05], yell_puff: ['yell_puff', 0.55, 0.97, 1.06], yell_wick: ['yell_wick', 0.55, 0.97, 1.06], yell_thistle: ['yell_thistle', 0.45, 0.97, 1.06],
+  yell_bristle: ['yell_bristle', 0.55, 0.97, 1.06], yell_cobble: ['yell_cobble', 0.6, 0.95, 1.05], yell_puff: ['yell_puff', 0.55, 0.97, 1.06], yell_wick: ['yell_wick', 0.55, 0.97, 1.06], yell_thistle: ['yell_thistle', 0.45, 0.97, 1.06], yell_burrow: ['yell_cobble', 0.5, 1.12, 1.2], yell_lily: ['yell_puff', 0.5, 1.15, 1.25], yell_shellby: ['yell_cobble', 0.55, 0.8, 0.86],
   stretch: ['stretch', 0.35, 0.95, 1.1, 0.12], twang: ['twang', 0.8, 0.95, 1.05], whoosh: ['whoosh', 0.45, 0.95, 1.1],
   wood: ['wood', 0.7, 0.85, 1.15, 0.05], stone: ['stone', 0.7, 0.85, 1.1, 0.05], reed: ['reed', 0.6, 0.9, 1.15, 0.06],
   crack: ['crack', 0.9, 0.9, 1.1, 0.06], crumble: ['crumble', 0.8, 0.9, 1.1, 0.08], boom: ['boom', 1, 0.9, 1.05],

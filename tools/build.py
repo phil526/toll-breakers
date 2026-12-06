@@ -9,6 +9,7 @@ for f in sorted(glob.glob(os.path.join(R, 'assets', '**', '*.*'), recursive=True
     ext = f.rsplit('.', 1)[1].lower()
     if ext not in ('png', 'webp', 'jpg', 'jpeg'): continue
     rel = os.path.relpath(f, os.path.join(R, 'assets')).replace('\\', '/')
+    if rel.startswith('ext/'): sprites[os.path.splitext(os.path.basename(rel))[0]] = rel; continue  # big v4 art streams from ext/ next to index.html (keeps the page under the 16 MB cap)
     name = os.path.splitext(rel)[0].replace('buttons/', 'btn_').replace('sprites/', '').replace('/', '_')
     mime = 'image/jpeg' if ext in ('jpg', 'jpeg') else 'image/' + ext
     sprites[name] = 'data:%s;base64,%s' % (mime, base64.b64encode(open(f, 'rb').read()).decode())
@@ -22,5 +23,8 @@ os.makedirs(os.path.join(R, 'dist'), exist_ok=True)
 open(os.path.join(R, 'dist', 'index.html'), 'w', encoding='utf-8').write(html)
 import shutil
 shutil.rmtree(os.path.join(R, 'dist', 'music'), ignore_errors=True); shutil.copytree(os.path.join(R, 'music'), os.path.join(R, 'dist', 'music'))  # the soundtrack streams from music/ next to index.html
+for d in (os.path.join(R, 'dist', 'ext'), os.path.join(R, 'ext')):
+    shutil.rmtree(d, ignore_errors=True)
+    if os.path.isdir(os.path.join(R, 'assets', 'ext')): shutil.copytree(os.path.join(R, 'assets', 'ext'), d)
 print('dist/index.html', len(html) // 1024, 'KB,', len(sprites), 'pictures,', len(sfx), 'sounds')
 open(os.path.join(R, 'index.html'), 'w', encoding='utf-8').write(html)  # GitHub Pages serves the root copy

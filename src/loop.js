@@ -135,7 +135,7 @@ function drawTrickPop(u) { const P = G.trickPop; if (!P) return; P.t += 1 / 60; 
 
 // ---------- hero mastery: knockouts with a hero earn bronze, silver and gold ----------
 const MAST_AT = [15, 40, 80];
-const MAST_PERK = { bristle: 'SPLITS INTO TWO MORE', cobble: 'AFTERSHOCK: A SECOND QUAKE', puff: 'PUFFS TWICE', wick: 'THE FLARE SCORCHES FOES', thistle: 'ONE MORE SEED-BOMB' };
+const MAST_PERK = { bristle: 'SPLITS INTO TWO MORE', cobble: 'AFTERSHOCK: A SECOND QUAKE', puff: 'PUFFS TWICE', wick: 'THE FLARE SCORCHES FOES', thistle: 'ONE MORE SEED-BOMB', burrow: 'A SECOND POP-UP', lily: 'THE TONGUE STINGS HARDER', shellby: 'ROLLS FOR LONGER' };
 const mastRank = (h) => { const n = SAVE.mastery[h] || 0; return n >= MAST_AT[2] ? 3 : n >= MAST_AT[1] ? 2 : n >= MAST_AT[0] ? 1 : 0; };
 const mastPerkText = (h, r) => r === 1 ? 'HITS 15% HARDER' : r === 2 ? MAST_PERK[h] : 'MASTER: HITS 25% HARDER, GOLDEN TRAIL';
 function mastOpts() { const m = {}; Object.keys(SIM.HERO).forEach((h) => { const r = mastRank(h); if (r) m[h] = r; }); return m; }

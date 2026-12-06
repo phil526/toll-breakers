@@ -5,6 +5,9 @@ const HERO_TIP = {
   puff: ['PUFFS UP AND SHOVES EVERYTHING AWAY', 'SOFT AND BOUNCY: TOPPLES TALL TOWERS'],
   wick: ['FLARES UP AND SETS WOOD ALIGHT', 'BURNS WOOD, HAY, ROPE AND POWDER KEGS'],
   thistle: ['DROPS A SEED-BOMB STRAIGHT BELOW', 'GLIDES FAR: REACHES FORTS AT THE BACK'],
+  burrow: ['DIVES, DIGS IN AND POPS UP UNDER THE FORT', 'THE GROUND HEAVES: TOWERS TIP OVER'],
+  lily: ['TONGUE YANK: PULLS THE NEAREST FOE TO HER', 'SKIPS OFF THE RIVER TWICE'],
+  shellby: ['TUCKS IN AND ROLLS THROUGH THE FORT', 'HEAVY: ROLLING HITS HARDER'],
 };
 function tapWord() { return IS_TOUCH ? 'TAP' : PAD.used ? 'PRESS A' : 'PRESS SPACE'; }
 function heroTip(ty) { const t = HERO_TIP[ty]; return t ? [tapWord() + ' IN FLIGHT: ' + t[0], t[1]] : [tapWord() + ' IN FLIGHT: ' + ((SIM.HERO[ty] || {}).power || ''), '']; }

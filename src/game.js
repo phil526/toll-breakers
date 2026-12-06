@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.8';
+const VERSION = 'v3.9';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -40,13 +40,14 @@ const TROPHIES = [
   { im: 'tr_rosette', name: 'COLLECTOR\'S ROSETTE', how: 'WIN ALL 12 BRIDGE CARDS', ok: () => LEVELS.every((l, i) => cardWon(i)) },
   { im: 'tr_cup', name: 'GAUNTLET CUP', how: 'CLEAR 5 FORTS IN ONE GAUNTLET RUN', ok: () => (SAVE.gauntlet.n || 0) >= 5 },
   { im: 'tr_bell', name: 'WEEKLY BELL', how: 'WIN A WEEKLY TOLLMAW CHALLENGE', ok: () => (SAVE.stat.weeklyWins || 0) > 0 },
-  { im: 'tr_sling', name: 'GOLDEN SLING', how: 'UPGRADE EVERY HERO TO GOLD', ok: () => Object.keys(SIM.UPGRADES).every((h) => (SAVE.up[h] || 0) >= 3) },
+  { im: 'tr_sling', name: 'GOLDEN SLING', how: 'UPGRADE EVERY HERO TO GOLD', ok: () => ['bristle', 'cobble', 'puff', 'wick', 'thistle'].every((h) => (SAVE.up[h] || 0) >= 3) },
 ];
 const TWIST = { gale: 'THIS WEEK: A HOWLING GALE', ice: 'THIS WEEK: THE WHOLE FORT IS ICE', nocobble: 'THIS WEEK: COBBLE STAYS HOME', rafts: 'THIS WEEK: OUT ON THE RAFTS', big: 'THIS WEEK: TROLL ARMY' };
 function weekKey() { const d = new Date(); const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); const wk = Math.ceil(((t - y0) / 86400000 + 1) / 7); return { key: t.getUTCFullYear() + '-W' + String(wk).padStart(2, '0'), n: t.getUTCFullYear() * 100 + wk }; }
 function standing(make) { for (let t = 0; t < 14; t++) { const lv = make(t); const S = SIM.create(lv); const p0 = S.pieces.length, f0 = S.foes.length; for (let k = 0; k < 240; k++) SIM.step(S); if (S.pieces.length === p0 && SIM.foesLeft(S) === f0) return lv; } return make(0); }
 function makeWeeklyLevel() { const w = weekKey(); return standing((t) => LEVELS.weekly(w.n + t * 53)); }
-function heroPool() { return ['bristle', 'cobble', 'puff', 'wick'].concat((SAVE.stars[5] || 0) > 0 ? ['thistle'] : []); }
+function heroPool() { return ['bristle', 'cobble', 'puff', 'wick'].concat((SAVE.stars[5] || 0) > 0 ? ['thistle'] : [], NEW_HEROES); }
+const NEW_HEROES = ['burrow', 'lily', 'shellby']; // v3.9: the friends from Beyond the Wend join straight away
 function makeGauntletLevel() { const R = G.run; return standing((t) => LEVELS.gauntlet(R.seed + t * 911, R.k, R.heroes.slice(), R.node)); }
 function todayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function makeDailyLevel() { // the same fort for everyone today; reroll quietly if a layout would not stand on its own
@@ -238,6 +239,7 @@ function handleEvents() {
       if (!G.react || G.react.k !== 'cheer' || G.t > G.react.until) G.react = { k: 'cover', t: G.t, until: G.t + 0.9 };
       if (e.why === 'flare') { sfx('flare', e.x); sfx('fire', e.x); addFx({ k: 'glow', x: e.x, y: e.y, life: 0.7, s: 3.4 }); for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2; addFx({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4 + 1, life: 0.6, s: 0.12 }); } }
       else if (e.why === 'quake') { sfx('crumble', e.x); sfx('stone', e.x, 9); G.shake = Math.min(1, G.shake + 0.6); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI; addFx({ k: 'smoke', x: e.x + Math.cos(a) * 1.2, y: e.y - 0.3, vx: Math.cos(a) * 3, vy: Math.sin(a) * 1.2, life: 0.9, s: 0.55, col: '#c9c2d6' }); } }
+      else if (e.why === 'dig') { sfx('crumble', e.x); sfx('stone', e.x, 6); G.shake = Math.min(1, G.shake + 0.5); for (let i = 0; i < 9; i++) { const a = 0.35 + i / 8 * (Math.PI - 0.7); addFx({ k: 'smoke', x: e.x + Math.cos(a) * 0.6, y: e.y + 0.2, vx: Math.cos(a) * 3, vy: Math.sin(a) * 4, life: 1, s: 0.55, col: '#8a7a5a' }); } for (let i = 0; i < 7; i++) addFx({ k: 'chip', im: 'fx_chip_stone_' + (i % 3), x: e.x, y: e.y + 0.3, vx: (Math.random() - 0.5) * 5, vy: 5 + Math.random() * 4, life: 1.1, s: 0.18, g: true, rot: Math.random() * 6 }); addFx({ k: 'popup', x: e.x, y: e.y, life: 0.9, s: 0.5 }); }
       else if (e.why === 'seed') { sfx('seed', e.x); sfx('boom', e.x); G.shake = Math.min(1, G.shake + 0.35); addFx({ k: 'burst', x: e.x, y: e.y, life: 0.35, s: e.rad * 0.7 }); for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2; addFx({ k: 'smoke', x: e.x, y: e.y, vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5 + 1, life: 1, s: 0.45 + Math.random() * 0.4, col: '#8a7a5a' }); } }
       else if (e.why === 'keg') {
         sfx('boom', e.x); G.shake = Math.min(1, G.shake + 0.7);
@@ -248,6 +250,8 @@ function handleEvents() {
     } else if (e.e === 'launch') { sfx('twang'); sfx('whoosh'); sfx('yell_' + e.type); G.trailType = e.type; G.launchT = G.t; G.shotKills = S.kills;
       const fb = S.flying[0], lv2 = fb ? fb.getLinearVelocity() : { x: 1, y: 0.4 }, ll = Math.hypot(lv2.x, lv2.y) || 1; G.recoil = { t: G.t, dx: lv2.x / ll, dy: lv2.y / ll };
       for (let i = 0; i < 2; i++) addFx({ k: 'leaf', x: (Math.random() - 0.5) * 1.8, y: 3.0 + Math.random() * 0.4, vx: (Math.random() - 0.3) * 1.2, vy: 0.6, life: 2.2, s: 0.2, vr: (Math.random() - 0.5) * 4, v: Math.floor(Math.random() * 6) }); }
+    else if (e.e === 'burrow') { sfx('crumble', e.x); for (let n = 0; n < 5; n++) addFx({ k: 'smoke', x: e.x + (Math.random() - 0.5) * 0.8, y: e.y + 0.2, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random(), life: 0.8, s: 0.4, col: '#8a7a5a' }); addFx({ k: 'mound', x: e.x, y: e.y, x0: e.x, x2: e.x2, life: e.dt, s: 0.5 }); }
+    else if (e.e === 'tongue') { addFx({ k: 'tongue', x: e.x, y: e.y, tx: e.tx, ty: e.ty, life: 0.32, s: 0.3 }); if (e.foe) sfx('ouch', e.tx); goldStars(e.tx, e.ty, 2, 2); }
     else if (e.e === 'splash') { if (e.hero) G.react = { k: 'cover', t: G.t, until: G.t + 1.1 }; sfx('splash', e.x); for (let i = 0; i < 6; i++) addFx({ k: 'drop', v: i % 3, x: e.x + (Math.random() - 0.5) * e.s, y: e.y, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 0.8, s: 0.12 + Math.random() * 0.1, g: true, wet: true }); addFx({ k: 'ring', x: e.x, y: e.y, life: 1.2, s: Math.max(0.6, e.s * 1.6) }); }
     else if (e.e === 'freed') { sfx('chime'); sfx('yell_' + e.hold); goldStars(e.x, e.y, 6, 4); popText(e.x, e.y + 1.2, SIM.HERO[e.hold].name + ' IS FREE!', true); addFx({ k: 'freed', x: e.x, y: e.y, vx: -5.5, vy: 7, life: 1.6, t2: e.hold, s: SIM.HERO[e.hold].r }); if (!G.replay) bountyAdd('freed', 1); G.react = { k: 'cheer', t: G.t, until: G.t + 1.5 }; }
     else if (e.e === 'fuse') onFuse(e.id);
@@ -262,7 +266,8 @@ function handleEvents() {
     else if (e.e === 'crown') { sfx('crown', e.x); sfx('troll', e.x); goldStars(e.x, e.y, 6, 4); popText(e.x, e.y + 0.6, 'CROWN OFF!', true); G.shake = Math.min(1, G.shake + 0.4); }
     else if (e.e === 'phase') { G.roarT = G.t; sfx('troll', e.x); sfx('crumble', e.x); G.shake = 1; G.banner = { text: e.phase === 2 ? 'OLD TOLLMAW GETS BACK UP!' : 'NOW HE WEARS THE IRON CROWN!', sub: e.phase === 2 ? 'HIS LADS REBUILD THE GATEHOUSE. MORE HEROES JOIN YOU' : 'KNOCK THE CROWN OFF, THEN KNOCK HIM DOWN', t: 0 }; }
     else if (e.e === 'power') {
-      sfx({ bristle: 'split', cobble: 'drop', puff: 'puff', wick: 'flare', thistle: 'owl' }[e.type], e.x); goldStars(e.x, e.y, 3, 3); if (e.type === 'thistle') sfx('seed', e.x);
+      sfx({ bristle: 'split', cobble: 'drop', puff: 'puff', wick: 'flare', thistle: 'owl', burrow: 'drop', lily: 'stretch', shellby: 'whoosh' }[e.type], e.x); goldStars(e.x, e.y, 3, 3); if (e.type === 'thistle') sfx('seed', e.x);
+      if (e.type === 'shellby') sfx('land', e.x);
       if (e.type === 'wick') addFx({ k: 'glow', x: e.x, y: e.y, life: 0.6, s: 3.2 });
     } else if (e.e === 'gone' && e.still && SPR['hero_' + e.type + '_walk_0']) { addFx({ k: 'walker', x: e.x, y: e.y, life: 2.8, t2: e.type, r: e.r || SIM.HERO[e.type].r });
     } else if (e.e === 'gone') { for (let i = 0; i < 3; i++) addFx({ k: 'smoke', x: e.x, y: e.y + 0.3, vx: (Math.random() - 0.5), vy: 0.8, life: 0.6, s: 0.3, col: '#efe4f0' }); }
@@ -277,6 +282,7 @@ function updateFx(dt) {
     if (f.k === 'tumble') { f.vy -= 14 * dt; if (f.y < SIM.WATER && !f.sp) { f.sp = 1; f.life = f.t + 0.05; if (G.S.level.riverFrom != null && f.x > G.S.level.riverFrom) { sfx('splash', f.x); addFx({ k: 'ring', x: f.x, y: SIM.WATER, life: 1.2, s: f.s * 1.8 }); for (let i = 0; i < 5; i++) addFx({ k: 'drop', v: i % 3, x: f.x + (Math.random() - 0.5) * f.s, y: SIM.WATER, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 0.8, s: 0.12 + Math.random() * 0.1, g: true, wet: true }); } } }
     if (f.k === 'leaf') { f.vy = Math.max(-1.1, f.vy - 2.5 * dt); f.vx = Math.sin(f.t * 3 + f.v) * 0.9; }
     if (f.k === 'walker' && f.t > 0.9) { f.x -= 1.7 * dt; }
+    if (f.k === 'mound') f.x = f.x0 + (f.x2 - f.x0) * Math.min(1, f.t / f.life);
     if (f.k === 'bonk' || f.k === 'freed') f.vy -= 14 * dt;
     if (f.k === 'smoke') { f.vx *= 0.94; f.vy = f.vy * 0.94 + 0.4 * dt; }
     return true;
@@ -628,7 +634,7 @@ function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   return 'idle_' + ((Math.floor(t * 5 + i * 1.3)) % 4);
 }
 // coloured ribbon behind each hero in flight (its own colours; never white lines)
-const TRAIL_COL = { bristle: ['rgba(201,119,58,0.75)', '#c9773a', '#f2b45a'], cobble: ['rgba(143,160,74,0.75)', '#7d9a3c', '#c9cf7a'], puff: ['rgba(242,167,195,0.8)', '#ee9cbc', '#ffd4e4'], wick: ['rgba(255,138,42,0.8)', '#ff7a1a', '#ffd24a'], thistle: ['rgba(217,168,90,0.75)', '#c98fd0', '#f0cf8a'] };
+const TRAIL_COL = { bristle: ['rgba(201,119,58,0.75)', '#c9773a', '#f2b45a'], cobble: ['rgba(143,160,74,0.75)', '#7d9a3c', '#c9cf7a'], puff: ['rgba(242,167,195,0.8)', '#ee9cbc', '#ffd4e4'], wick: ['rgba(255,138,42,0.8)', '#ff7a1a', '#ffd24a'], thistle: ['rgba(217,168,90,0.75)', '#c98fd0', '#f0cf8a'], burrow: ['rgba(150,110,80,0.75)', '#8a6450', '#e9a7a0'], lily: ['rgba(160,200,80,0.75)', '#8fbf3c', '#f3a6c0'], shellby: ['rgba(196,140,80,0.75)', '#b07a45', '#cfe08a'] };
 function drawRibbons(z, t) {
   G.S.heroes.forEach((b) => { const u = b.getUserData(); if (u.hitT && t - (u.ht || t) > 0.4) { u.rib = null; return; } const p = b.getPosition(); const r = u.rib || (u.rib = []);
     const l = r[r.length - 1]; if (!l || Math.hypot(l[0] - p.x, l[1] - p.y) > 0.12) { r.push([p.x, p.y]); if (r.length > 16) r.shift(); }
@@ -704,8 +710,9 @@ function drawWorld() {
     if (u.lt == null) u.lt = t; const age = t - u.lt; const va = -Math.atan2(vv.y, vv.x); const blur = !u.hitT && age < 0.13 && Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05 && SPR['hero_' + u.type + '_blur'];
     if (!u.hitT && age < 0.6) { const s2 = 1 + 0.42 * Math.exp(-age * 8) * Math.cos(age * 24); ctx.rotate(va); ctx.scale(s2, 1 / s2); ctx.rotate(-va); } // pop long and thin, then wobble back round
     if (u.hitT) { if (u.ht == null) u.ht = t; const e2 = 0.3 * Math.exp(-(t - u.ht) * 10) * Math.cos((t - u.ht) * 30); if (Math.abs(e2) > 0.01) ctx.scale(1 + e2, 1 - e2); } // squash on the first bump
-    if (blur || (u.type === 'wick' && !u.hitT)) ctx.rotate(va); else if (u.type === 'thistle' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, Math.abs(vv.x) + 0.01) * 0.35); else ctx.rotate(-b.getAngle());
-    const sc = u.r / SIM.HERO[u.type].r; ctx.scale(sc, sc); drawHero(ctx, u.type, SIM.HERO[u.type].r * z, t, { mood: u.hitT ? 'dizzy' : null, fly: true, blur: !!blur }); ctx.restore(); });
+    const hpose = u.dig && !u.hitT ? 'dive' : u.roll != null && S.t - u.roll < u.rollT ? 'roll' : null;
+    if (hpose === 'dive') ctx.rotate(va - 0.6); else if (blur || (u.type === 'wick' && !u.hitT)) ctx.rotate(va); else if (u.type === 'thistle' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, Math.abs(vv.x) + 0.01) * 0.35); else ctx.rotate(-b.getAngle());
+    const sc = u.r / SIM.HERO[u.type].r; ctx.scale(sc, sc); drawHero(ctx, u.type, SIM.HERO[u.type].r * z, t, { mood: u.hitT && !hpose ? 'dizzy' : null, fly: true, blur: !!blur && !hpose, pose: hpose }); ctx.restore(); });
   ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
   drawSling(true);
   // fire on burning pieces
@@ -739,6 +746,9 @@ function drawFx(f, z) {
   else if (f.k === 'spark') { ctx.globalAlpha = 1 - k; ctx.fillStyle = k < 0.4 ? '#ffd25a' : '#f0742a'; ctx.beginPath(); ctx.arc(x, y, Math.max(1, f.s * z * (1 - k)), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   else if (f.k === 'tumble') { ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.globalAlpha = clamp((f.life - f.t) / 0.3, 0, 1); drawFoePose(ctx, f.t2, f.s * z, 'tumble'); ctx.restore(); ctx.globalAlpha = 1; }
   else if (f.k === 'leaf') { ctx.globalAlpha = clamp((f.life - f.t) / 0.4, 0, 1); drawLeaf(x, y, Math.max(6, z * f.s), f.rot, f.v); ctx.globalAlpha = 1; }
+  else if (f.k === 'mound') { const im = SPR['fx_dust_' + (Math.floor(f.t * 14) % 4)] || SPR.fx_dust_0; if (im) { const w = f.s * z * 1.8, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h * 0.8, w, h); } } // Burrow tunnelling under the fort
+  else if (f.k === 'popup') { const R = SIM.HERO.burrow.r * z, up = Math.sin(Math.min(1, k * 1.25) * Math.PI); ctx.save(); ctx.beginPath(); ctx.rect(x - R * 3, y - R * 6, R * 6, R * 6); ctx.clip(); ctx.translate(x, y + R * 2.4 - up * R * 3.2); drawHero(ctx, 'burrow', R, f.t, { cheer: true }); ctx.restore(); } // he pops his head up, then ducks back down
+  else if (f.k === 'tongue' && SPR.fx_tongue) { const [tx, ty] = W2S(f.tx, f.ty); const d = Math.hypot(tx - x, ty - y), reach = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65 * 0.9, im = SPR.fx_tongue, h = f.s * z * 1.2; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ty - y, tx - x)); ctx.drawImage(im, 0, -h / 2, Math.max(h, d * reach), h); ctx.restore(); } // Lily's sticky tongue
   else if (f.k === 'walker') { // hero sits dizzy with circling stars, then totters off home and fades
     const R = f.r * z; ctx.save(); ctx.translate(x, y); ctx.globalAlpha = clamp((f.life - f.t) / 0.5, 0, 1);
     if (f.t < 0.9) { drawHero(ctx, f.t2, R, f.t, { mood: 'dizzy' }); }
@@ -943,6 +953,7 @@ function drawShop(u) {
   if (ph < 70 * u) { ph = 0; mu = Math.min(mu, (H - 8 - 62 * u - bot) / (G.menu.length * 58)); }
   if (im && ph) { const h = ph, w = h * im.width / im.height; ctx.drawImage(im, W / 2 - w / 2, H * 0.04, w, h); top = H * 0.04 + h + 10 * u; } else if (im) top = 8;
   else { plaque(W / 2 - 200 * u, top, 400 * u, 56 * u, { wood: '#6b3f2a' }); text('THE PEDLAR\'S CART', W / 2, top + 28 * u, 22 * u); top += 70 * u; }
+  if (!ph) { ctx.fillStyle = 'rgba(40,16,40,0.8)'; ctx.fillRect(0, 0, W, top + 30 * u); } // long hero list: no room for the cart, so shade the map title behind the acorn count
   acornIcon(W / 2 - 60 * u, top + 12 * u, 14 * u); outlinedText(String(SAVE.acorns || 0) + ' ACORNS', W / 2 - 40 * u, top + 13 * u, 17 * u, '#fff8ec', 'left');
   if (G.shopMsg) outlinedText(G.shopMsg, W / 2, top + 40 * u, 13 * u, '#f5c542');
   drawMenu(G.menu, W / 2, top + 62 * u, mu);
