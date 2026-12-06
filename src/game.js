@@ -859,13 +859,15 @@ function drawResult(u) {
   if (R.t > 0.6) drawMenu(G.menu, cx, top + 250 * u + extra, u * 0.9);
 }
 function drawTitle() {
-  if (SPR.bg_0) { const im = SPR.bg_0; const k = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) * 0.6, im.width * k, im.height * k); } else drawBackdrop(0, G.t * 0.6, 30);
+  const key = SPR.title_key; // Bristle the mascot, hugging the acorn he won back (painted key art)
+  if (key) { const k = Math.max(W / key.width, H / key.height) * (1.02 + Math.sin(G.t * 0.25) * 0.01); ctx.drawImage(key, (W - key.width * k) * 0.35, (H - key.height * k) * 0.7, key.width * k, key.height * k); }
+  else if (SPR.bg_0) { const im = SPR.bg_0; const k = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) * 0.6, im.width * k, im.height * k); } else drawBackdrop(0, G.t * 0.6, 30);
   const u = Math.max(0.7, Math.min(1.3, Math.min(W, H) / 700));
   const gy = H * 0.84; if (!SPR.bg_0) { ctx.fillStyle = AREAS[0].near; ctx.fillRect(0, gy, W, H - gy); }
-  ['bristle', 'cobble', 'puff', 'wick'].forEach((ty, i) => { const r = 34 * u; const x = W / 2 + (i - 1.5) * 95 * u, y = gy - r - Math.abs(Math.sin(G.t * 3 + i * 0.8)) * 26 * u; ctx.save(); ctx.translate(x, y); drawHero(ctx, ty, r, G.t + i * 0.4, { idle: true }); ctx.restore(); });
+  if (!key) ['bristle', 'cobble', 'puff', 'wick'].forEach((ty, i) => { const r = 34 * u; const x = W / 2 + (i - 1.5) * 95 * u, y = gy - r - Math.abs(Math.sin(G.t * 3 + i * 0.8)) * 26 * u; ctx.save(); ctx.translate(x, y); drawHero(ctx, ty, r, G.t + i * 0.4, { idle: true }); ctx.restore(); });
   if (SPR.logo) { const lw = Math.min(W * 0.8, 640 * u), lh = lw * SPR.logo.height / SPR.logo.width; ctx.drawImage(SPR.logo, W / 2 - lw / 2, H * 0.06, lw, lh); }
   else { plaque(W / 2 - 290 * u, H * 0.08, 580 * u, 120 * u, { wood: '#7a4a2c', inner: '#f3e2c0' }); outlinedText('TOLL BREAKERS', W / 2, H * 0.08 + 62 * u, 62 * u, '#b8452e'); }
-  text('BREAK THE TROLLS\' TOLL ON THE RIVER WEND', W / 2, H * 0.08 + 145 * u, 16 * u, '#3a1f3d');
+  outlinedText(key ? 'HELP BRISTLE WIN BACK HIS ACORNS FROM THE TOLL TROLLS' : 'BREAK THE TROLLS\' TOLL ON THE RIVER WEND', W / 2, H * 0.08 + 145 * u, 16 * u, '#fff8ec');
   if (!G.menu) { if (Math.sin(G.t * 4) > -0.3) outlinedText(IS_TOUCH ? 'TAP TO START' : 'PRESS A, SPACE OR CLICK', W / 2, H * 0.55, 24 * u, '#fff8ec'); }
   else drawMenu(G.menu, W / 2, H * 0.4, u);
   text(VERSION, W - 10, H - 12, 11, 'rgba(255,248,236,0.7)', 'right', '600');

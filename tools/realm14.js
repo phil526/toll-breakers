@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const url = 'http://localhost:8765/index.html'; const out = {};
   const stars = []; for (let i = 0; i < 12; i++) stars[i] = 3; for (let i = 100; i < 116; i++) stars[i] = 3; stars[200] = 2;
   await p.goto(url); await p.evaluate((st) => localStorage.setItem('tollbreakers_v1', JSON.stringify({ seenIntro: true, stars: st, best: [], acorns: 120, seenFoes: ['ogre', 'ropegob', 'shaman'] })), stars);
-  await p.goto(url); await p.waitForTimeout(1500); await p.waitForFunction(() => window.SPR && SPR.bg_7, null, { timeout: 60000 }).catch(() => {});
+  await p.goto(url); await p.waitForTimeout(1500); await p.waitForFunction(() => typeof SPR !== 'undefined' && SPR.bg_7, null, { timeout: 60000 }).catch(() => {});
   await p.evaluate(() => toWend(W0 + 15)); await p.waitForTimeout(700); await p.screenshot({ path: 'shots/r14-wend-' + tag + '.png' });
   await p.evaluate(() => __tb.press('right')); await p.waitForTimeout(700); out.page = await p.evaluate(() => G.scene + ' ' + G.wendSel); await p.screenshot({ path: 'shots/r14-realm-' + tag + '.png' });
   await p.evaluate(() => __tb.press('right')); await p.waitForTimeout(900); out.walk = await p.evaluate(() => G.wendSel);

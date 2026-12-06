@@ -60,7 +60,7 @@ function drawWend() {
   });
   // the team: the lead hero hops along to the chosen spot, two friends behind
   const at = G.wendWalk ? (() => { const a = wendPt(G.wendWalk.from - W0), b = wendPt(G.wendWalk.to - W0), e = ease(Math.min(1, G.wendWalk.t)); return [lerp(a[0], b[0], e), lerp(a[1], b[1], e)]; })() : wendPt(G.wendSel - W0);
-  ['burrow', 'lily', 'shellby'].forEach((ty, j) => { const hop = G.wendWalk ? Math.abs(Math.sin(G.t * 10 + j)) * 9 * u : 0; ctx.save(); ctx.translate(at[0] - (j - 1) * 24 * u, at[1] - 34 * u - hop - (j === 1 ? 6 * u : 0)); drawHero(ctx, ty, (j === 1 ? 15 : 13) * u, G.t, { idle: true }); ctx.restore(); });
+  ['burrow', 'bristle', 'shellby'].forEach((ty, j) => { const hop = G.wendWalk ? Math.abs(Math.sin(G.t * 10 + j)) * 9 * u : 0; ctx.save(); ctx.translate(at[0] - (j - 1) * 24 * u, at[1] - 34 * u - hop - (j === 1 ? 6 * u : 0)); drawHero(ctx, ty, (j === 1 ? 15 : 13) * u, G.t, { idle: true }); ctx.restore(); });
   // top bar and the plaque for the chosen bridge
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: PG.wood }); text(PG.title, W / 2, 16 + 27 * u, 24 * u);
   outlinedText(wendStars() + ' / ' + Object.keys(PG.pts).length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
