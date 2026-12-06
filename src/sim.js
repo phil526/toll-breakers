@@ -21,6 +21,7 @@ SIM.MAT = {
   sign:   { density: 0.5, friction: 0.7, restitution: 0.05, hp: 30, score: 2500, burns: true },
   chest:  { density: 0.8, friction: 0.8, restitution: 0.02, hp: 12, score: 1500, burns: true }, // toll chest: break, burn or sink it to open it
   cage:   { density: 0.6, friction: 0.8, restitution: 0.02, hp: 14, score: 2000 },               // a caged friend: break it and they join the queue
+  key:    { density: 2.2, friction: 0.8, restitution: 0.02, hp: 30, score: 3000 },               // v4.3 keystone: break it and everything it holds up comes down
 };
 // ---- foes ----
 SIM.FOE = {
@@ -105,6 +106,7 @@ SIM.create = function (level, opts) {
     b.setUserData({ kind: 'ledge', w: r.w, h: r.h, look: r.look || 'stone' });
     S.bodies.push(b);
   });
+  SIM.addTricks(S);
   level.pieces.forEach((p) => { SIM.addPiece(S, p).getUserData().src = p; });
   if (opts.cage) SIM.addPiece(S, opts.cage).getUserData().hold = opts.cage.hold || 'bristle'; // a caged friend (only in the game, so the level proof is unchanged)
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'cage' && !u.hold) u.hold = (u.src && u.src.hold) || opts.hold || 'bristle'; });
@@ -119,6 +121,7 @@ SIM.create = function (level, opts) {
     const ua = a.getUserData(), ub = b.getUserData();
     if (ua && ua.kind === 'seed') ua.boom = true; if (ub && ub.kind === 'seed') ub.boom = true; // seed-bombs go off on any touch
     if (m > 1.2 && ((ua && ua.kind === 'crown' && !(ub && ub.t === 'tollmaw')) || (ub && ub.kind === 'crown' && !(ua && ua.t === 'tollmaw')))) S.crownHit = true;
+    if (m > 0.4 && ((ua && ua.kind === 'lever' && ub && ub.kind !== 'ground' && ub.kind !== 'ledge') || (ub && ub.kind === 'lever' && ua && ua.kind !== 'ground' && ua.kind !== 'ledge'))) { const lv = ua.kind === 'lever' ? ua : ub; if (!lv.pulled) { lv.pulled = true; S.pullQ.push(lv); } } // v4.3 levers: anything that knocks them flips them
     if (m < 0.6) return;
     const wm = contact.getWorldManifold(null); const pt = wm && wm.points[0];
     SIM.hurt(S, a, ua, m, pt, ub); SIM.hurt(S, b, ub, m, pt, ua);
@@ -143,13 +146,46 @@ SIM.create = function (level, opts) {
   return S;
 };
 
+// ---- v4.3 puzzle bridges: levers (portcullis / swinging log / sluice flood), keystones, and two-fort bridges with a gate between ----
+SIM.addTricks = function (S) {
+  const W = S.world, L = S.level; S.pullQ = []; S.keyQ = []; S.traps = []; S.levers = [];
+  (L.levers || []).forEach((l, i) => { const b = W.createBody({ type: 'static', position: V2(l.x, l.y + 0.42) }); b.createFixture(PL.Box(0.26, 0.42), { friction: 0.8 }); const u = { kind: 'lever', i, l, pulled: false, x: l.x, y: l.y }; b.setUserData(u); S.levers.push(b);
+    const a = l.act;
+    if (a === 'port') { const t = W.createBody({ type: 'static', position: V2(l.px, l.py) }); t.createFixture(PL.Box(l.hw || 0.95, l.hh || 1.0), { density: 4.0, friction: 0.8 }); t.setUserData({ kind: 'trap', k: 'port', hw: l.hw || 0.95, hh: l.hh || 1.0, y0: l.py }); u.trap = t; S.traps.push(t); }
+    if (a === 'log') { const ang = (l.from || 100) * Math.PI / 180 * (l.side || -1); const x = l.px + Math.sin(ang) * l.len, y = l.py - Math.cos(ang) * l.len;
+      const t = W.createBody({ type: 'static', position: V2(x, y), angle: ang }); t.createFixture(PL.Box(1.0, 0.32), { density: 4.0, friction: 0.6 }); t.setUserData({ kind: 'trap', k: 'log', px: l.px, py: l.py, len: l.len }); u.trap = t; S.traps.push(t); }
+    if (a === 'flood') S.flood = { on: false, x0: l.x0, x1: l.x1, base: l.base, top: l.top, h: l.base };
+  });
+  if (L.gate) { const g = L.gate; const b = W.createBody({ type: 'static', position: V2(g.x, g.y + g.h / 2) }); b.createFixture(PL.Box(g.hw || 1.5, g.h / 2), { friction: 0.8 }); b.setUserData({ kind: 'ledge', look: 'gate', w: (g.hw || 1.5) * 2, h: g.h }); S.gate = { b, x: g.x, y: g.y, h: g.h, open: null }; }
+};
+SIM.pullLever = function (S, u) {
+  const l = u.l; u.pullT = S.t; S.events.push({ e: 'lever', x: l.x, y: l.y + 0.9, act: l.act });
+  if (u.trap) { const t = u.trap, tu = t.getUserData(); t.setType('dynamic'); t.setAwake(true); tu.dropT = S.t; S.bodies.push(t);
+    if (tu.k === 'port') { t.setFixedRotation(true); S.world.createJoint(PL.PrismaticJoint({}, S.ground, t, t.getPosition(), V2(0, 1))); t.setLinearVelocity(V2(0, -4)); } // drops straight down its grooves
+    if (tu.k === 'log') { S.world.createJoint(PL.RevoluteJoint({}, S.ground, t, V2(tu.px, tu.py))); t.setAngularDamping(0.35); } }
+  if (l.act === 'flood' && S.flood) { S.flood.on = true; S.flood.t = S.t; S.events.push({ e: 'flood', x: (S.flood.x0 + S.flood.x1) / 2, y: S.flood.base }); }
+};
+SIM.stepTricks = function (S, dt) {
+  if (S.pullQ.length) S.pullQ.splice(0).forEach((u) => SIM.pullLever(S, u));
+  if (S.keyQ.length) S.keyQ.splice(0).forEach(([kx, ky, kr]) => { S.events.push({ e: 'keystone', x: kx, y: ky }); S.stat.keys = (S.stat.keys || 0) + 1;
+    S.pieces.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); if (Math.abs(p.x - kx) > kr || p.y < ky - 0.3) return;
+      u.hp = Math.min(u.hp, u.max * 0.3); const dir = p.x >= kx ? 1 : -1; const v = b.getLinearVelocity(); b.setLinearVelocity(V2(v.x + dir * 1.8, v.y - 0.8)); b.setAngularVelocity(b.getAngularVelocity() - dir * 1.6); b.setAwake(true); });
+    S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || SIM.isBoss(u)) return; const p = b.getPosition(); if (Math.abs(p.x - kx) > kr || p.y < ky - 0.3) return; u.hp -= u.max * 0.6; u.ouchT = S.t; if (u.hp <= 0) SIM.kill(S, b, u); }); });
+  const f = S.flood; if (f && f.on) { if (f.h < f.top) f.h = Math.min(f.top, f.h + dt * 1.1);
+    S.bodies.concat(S.heroes).forEach((b) => { const u = b.getUserData(); if (!u || u.dead || u.gone || b.getType() !== 'dynamic') return; const p = b.getPosition(); if (p.x < f.x0 || p.x > f.x1 || p.y > f.h) return;
+      const m = b.getMass(), v = b.getLinearVelocity();
+      if (u.kind === 'foe') { u.fw = (u.fw || 0) + dt; b.applyForceToCenter(V2(m * (1.5 - v.x), m * (SIM.G * 1.15 - v.y * 2)), true); if (u.fw > 1.3) SIM.kill(S, b, u, 'washed'); }
+      else if (u.kind === 'hero') u.still = 99;
+      else b.applyForceToCenter(V2(-v.x * m * 1.5, -v.y * m * 1.5), true); }); }
+  if (S.gate && S.gate.open == null && !S.foes.some((b) => { const u = b.getUserData(); return !u.dead && u.home.x < S.gate.x; })) { S.gate.open = S.t; S.world.destroyBody(S.gate.b); S.events.push({ e: 'gate', x: S.gate.x, y: S.gate.y + S.gate.h }); }
+};
 SIM.addPiece = function (S, p) {
   const mat = SIM.MAT[p.m || 'wood'];
   const sh = SIM.SHAPE[p.s]; if (!sh) throw new Error('shape ' + p.s);
   const b = S.world.createBody({ type: 'dynamic', position: V2(p.x, p.y), angle: (p.a || 0) * Math.PI / 180 });
   b.createFixture(PL.Box(sh[0], sh[1]), { density: mat.density, friction: mat.friction, restitution: mat.restitution });
   const u = { kind: 'piece', s: p.s, m: p.m || 'wood', hw: sh[0], hh: sh[1], hp: mat.hp * (sh[0] * sh[1] * 4 > 1.2 ? 1.6 : 1), burns: !!mat.burns, boom: !!mat.boom, fire: 0, id: S.bodies.length };
-  u.max = u.hp; b.setUserData(u); S.bodies.push(b); S.pieces.push(b); return b;
+  if (p.kr) u.kr = p.kr; u.max = u.hp; b.setUserData(u); S.bodies.push(b); S.pieces.push(b); return b;
 };
 SIM.addFoe = function (S, f) {
   const d = SIM.FOE[f.t];
@@ -199,6 +235,7 @@ SIM.hurt = function (S, body, u, m, pt, other) {
   if (u.kind === 'piece' || u.kind === 'foe') {
     if (S.t < S.grace) return; // Tollmaw's lads are still putting the gatehouse back up
     if (u.phasing) return;
+    if (S.gate && S.gate.open == null && (u.kind === 'foe' ? u.home.x : (u.src ? u.src.x : -1)) > S.gate.x) return; // the second fort is locked behind the toll gate
     if (u.t === 'tollmaw' && u.crowned) { if (m > 3) S.events.push({ e: 'clang', x: body.getPosition().x, y: body.getPosition().y }); return; } // the crown protects him
     if (u.kind === 'foe' && u.popT != null && S.t - u.popT < 0.25) return; // the bubble just took that hit
     if (u.kind === 'foe' && u.bubble) { if (m > 2.1) SIM.popBubble(S, body, u); return; } // Bog Hag's bubble shield takes the first real hit
@@ -211,6 +248,8 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     if (u.m === 'moss') k *= (other && other.kind === 'hero' && other.type === 'cobble') ? 12 : 0.3;
     if (u.m === 'ice' && other && other.kind === 'hero') k *= 1.3;
     if (u.kind === 'foe' && other && other.falling) k *= 3; // a falling icicle
+    if (other && other.kind === 'trap') k *= 2.5;
+    if (u.m === 'key') k *= other && (other.kind === 'hero' || other.kind === 'seed') ? 2 : 0.25; // keystones shrug off settling knocks but crack under a hero // v4.3: a dropped portcullis or the battering log
     if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp' || u.t === 'ropegob') ? 1.25 : 0.9;
     if (u.t === 'ogre' && other && other.kind === 'hero' && pt) { const q = body.getPosition(); if ((pt.x - q.x) * u.face > -0.15 * u.r && pt.y < q.y + u.r * 0.45) { k *= other.type === 'cobble' || other.type === 'shellby' ? 0.5 : 0.25; u.blockT = S.t; if (m > 2) S.events.push({ e: 'block', x: pt.x, y: pt.y }); } } // the door shield takes a front hit
     if (S.boon.heavy && other && other.kind === 'hero') k *= 1.1 + 0.2 * Math.min(3, S.boon.heavy); // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
@@ -233,6 +272,7 @@ SIM.kill = function (S, body, u, how) {
     if (how !== 'sink') { S.score += SIM.MAT[u.m].score; if (u.id % 3 === 0) { S.acorns++; S.events.push({ e: 'acorn', x: p.x, y: p.y }); } }
     if (u.src) S.lost.push(u.src);
     if (u.m === 'chest') { S.stat.chest = (S.stat.chest || 0) + 1; S.events.push({ e: 'chest', x: p.x, y: p.y }); }
+    if (u.m === 'key') S.keyQ.push([p.x, p.y, u.kr || 2.5]);
     if (u.m === 'cage') { S.stat.freed = (S.stat.freed || 0) + 1; S.queue.push(u.hold); S.events.push({ e: 'freed', x: p.x, y: p.y, hold: u.hold }); }
     if (u.m === 'keg') S.stat.kegs++; if (u.m === 'ice') S.stat.ice++; if (u.m === 'sign') S.stat.sign++; if (u.fire) S.stat.burned++; if (u.m === 'rope') S.ropeSnapped = true; if (u.m === 'moss') S.mossBroken = (S.mossBroken || 0) + 1;
     S.events.push({ e: 'break', x: p.x, y: p.y, m: u.m, s: u.s, hw: u.hw, hh: u.hh, a: body.getAngle(), how });
@@ -390,6 +430,7 @@ SIM.step = function (S, dt) {
   // Shellby keeps rolling while he is tucked in
   S.flying.forEach((b) => { const u = b.getUserData(); if (u.roll == null || S.t - u.roll > u.rollT) return; const v = b.getLinearVelocity(); if (v.x * u.rollDir < 9) b.applyForceToCenter(V2(b.getMass() * 24 * u.rollDir, 0), true); if (b.getAngularVelocity() * -u.rollDir < 15) b.setAngularVelocity(-u.rollDir * 15); });
   S.world.step(dt, 8, 3);
+  SIM.stepTricks(S, dt);
   // icicles let go when the piece holding them is jolted or broken, and fall point first
   if (S.icicles && S.icicles.length && S.damageOn) S.icicles = S.icicles.filter((b) => { const u = b.getUserData(); if (u.dead || !u.weld) return false; const hu = u.holder.getUserData();
     const f = u.weld.getReactionForce(1 / dt); if (hu.dead || Math.hypot(f.x, f.y) > b.getMass() * SIM.G * 6) { if (!hu.dead) S.world.destroyJoint(u.weld); u.weld = null; u.falling = true; const p = b.getPosition(); S.events.push({ e: 'icicle', x: p.x, y: p.y }); return false; } return true; });
@@ -452,11 +493,11 @@ SIM.step = function (S, dt) {
   if (S.state === 'fly') {
     const alive = S.foes.some((b) => !b.getUserData().dead);
     if (!alive) S.state = 'settle';
-    else if (!S.heroes.length) { if (S.emptyT == null) S.emptyT = S.t; if (SIM.quiet(S) || (S.t - S.emptyT > 1.4 && !S.seeds.length && !S.later.length)) S.state = 'settle'; } // the fort can finish wobbling while you aim
+    else if (!S.heroes.length) { if (S.emptyT == null) S.emptyT = S.t; if (SIM.quiet(S) || (S.t - S.emptyT > 1.4 && !S.seeds.length && !S.later.length && !(S.flood && S.flood.on && S.flood.h < S.flood.top))) S.state = 'settle'; } // the fort can finish wobbling while you aim
   }
 };
 SIM.quiet = function (S) {
-  if (S.seeds.length || S.t < S.grace + 0.5 || S.later.some((q) => q[5] === 'dig')) return false;
+  if (S.seeds.length || S.t < S.grace + 0.5 || S.later.some((q) => q[5] === 'dig') || (S.flood && S.flood.on && S.flood.h < S.flood.top) || S.pullQ.length || S.keyQ.length) return false;
   let moving = 0; S.bodies.forEach((b) => { if (b.getType() === 'dynamic' && b.isAwake() && !b.getUserData().wet && !b.getUserData().swing && !b.getUserData().walking && !(b.getUserData().ride > S.t - 0.2)) { const v = b.getLinearVelocity(); if (Math.hypot(v.x, v.y) > 0.25 || Math.abs(b.getAngularVelocity()) > 0.4) moving++; } });
   const burning = S.pieces.some((b) => b.getUserData().fire);
   return !moving && !burning;

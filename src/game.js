@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.2';
+const VERSION = 'v4.3';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -88,7 +88,7 @@ function startLevel(i, team) { G.mapChecked = false;
   const opts = { speedK: B.pull ? 1.12 : 1, up: SAVE.up, boons: i === GAUNTLET && G.run ? G.run.boons || [] : [], mast: G.plain ? {} : mastOpts(), cage, hold: heroPool()[Math.floor(Math.random() * heroPool().length)] };
   G.S = SIM.create(lv, opts); G.rec = { lv, opts, log: [], shots: [] }; G.shot = null; G.mastUp = []; G.bountyNotes = []; G.trickPop = null; G.revenge = isRetaken(i); setupFoes(G.S, i); setupAlive(G.S, i);
   G.boonPick = null; G.boonDue = null; if (B.hero) G.S.queue.push('bristle'); G.idleAim = 0; G.forceStep = 0; G.stamp = null; G.newCard = null;
-  G.scene = 'play'; G.fx = []; G.trail = []; G.lastShotTrail = []; G.slow = 0; G.zoomK = 1; G.leaves = []; G.taunt = 0; G.shotScore = null; G.ff = false;
+  G.scene = 'play'; G.fx = []; G.trail = []; G.lastShotTrail = []; G.slow = 0; G.zoomK = 1; G.leaves = []; G.taunt = 0; G.shotScore = null; G.ff = false; G.panT = 0;
   G.result = null; G.endT = 0; G.look = false; G.hop = 1; G.aim.drag = false; G.aim.pull = null; G.aim.ang = 30; G.aim.pow = 0.85;
   fitCamera(true); G.cam.x = G.camMax; G.introT = 1.6; // start looking at the fort, then glide back to the sling
   G.banner = { text: lv.name.toUpperCase(), sub: i === WEEKLY ? TWIST[lv.twist] || bridgeLabel(i) : bridgeLabel(i), goal: i === GAUNTLET ? 'HEROES CARRY ON TO THE NEXT FORT' : lv.goal ? '3RD STAR: ' + GOALS[lv.goal.k](lv.goal) : '', t: 0 };
@@ -163,13 +163,13 @@ function updatePlay(dt) {
 function updateCamera(dt) {
   const S = G.S; let tx = G.camMin;
   if (G.introT > 0) tx = G.introT > 0.9 ? G.camMax : lerp(G.camMin, G.camMax, ease(G.introT / 0.9));
-  else if (G.look) tx = G.camMax;
+  else if (G.look || G.panT > 0) tx = G.camMax; // v4.3: the toll gate opened, show the second fort
   else if (S.state === 'fly' && S.flying[0]) tx = S.flying[0].getPosition().x - G.viewW * 0.4;
   else if (S.state === 'fly' || G.result || !S.queue.length) tx = G.camMax;
   G.cam.x = lerp(G.cam.x, clamp(tx, G.camMin, G.camMax), G.introT > 0 ? 1 : Math.min(1, dt * 3.2));
   G.zoomK = lerp(G.zoomK || 1, G.slow > 0 ? 1.28 : 1, Math.min(1, dt * (G.slow > 0 ? 2.5 : 1.5)));
   AU.camX = G.cam.x; AU.viewW = G.viewW;
-  G.shake = Math.max(0, G.shake - dt * 2.5);
+  G.shake = Math.max(0, G.shake - dt * 2.5); if (G.panT > 0) G.panT -= dt;
 }
 function endLevel(won) {
   if (G.result) return; const S = G.S; const spare = S.queue.length; const lv = S.level; const i = G.li;
@@ -205,8 +205,8 @@ function endLevel(won) {
 }
 
 // ---------- effects ----------
-const CHIP_COL = { wood: ['#b8763d', '#8a5530'], stone: ['#a9a6b0', '#77738a'], reed: ['#b8b45a', '#8f8a3a'], keg: ['#a0452e', '#5a5a66'], foe: ['#f5c542'], ice: ['#d8f0fa', '#9fcfe6'], moss: ['#8f9a6a', '#6b7f3a'], hay: ['#e3c25a', '#b8923a'], rope: ['#b89a6a', '#8a6a42'], sign: ['#c8955a', '#8a5530'], chest: ['#a0612e', '#e0a83a'], cage: ['#b8763d', '#8a5530'] };
-const CHIP_SPR = { chest: 'wood', cage: 'wood', wood: 'wood', reed: 'wood', keg: 'wood', rope: 'wood', sign: 'wood', stone: 'stone', moss: 'stone', ice: 'ice', hay: 'hay' };
+const CHIP_COL = { key: ['#a9a6b0', '#e8b84a'], wood: ['#b8763d', '#8a5530'], stone: ['#a9a6b0', '#77738a'], reed: ['#b8b45a', '#8f8a3a'], keg: ['#a0452e', '#5a5a66'], foe: ['#f5c542'], ice: ['#d8f0fa', '#9fcfe6'], moss: ['#8f9a6a', '#6b7f3a'], hay: ['#e3c25a', '#b8923a'], rope: ['#b89a6a', '#8a6a42'], sign: ['#c8955a', '#8a5530'], chest: ['#a0612e', '#e0a83a'], cage: ['#b8763d', '#8a5530'] };
+const CHIP_SPR = { key: 'stone', chest: 'wood', cage: 'wood', wood: 'wood', reed: 'wood', keg: 'wood', rope: 'wood', sign: 'wood', stone: 'stone', moss: 'stone', ice: 'ice', hay: 'hay' };
 function addFx(f) { if (G.fx.length < 400) G.fx.push(Object.assign({ t: 0, vx: 0, vy: 0, rot: 0, vr: 0 }, f)); }
 function goldStars(x, y, n, spread) { for (let i = 0; i < n; i++) addFx({ k: 'star', x, y, vx: (Math.random() - 0.5) * spread, vy: 2 + Math.random() * spread, life: 0.6 + Math.random() * 0.3, s: 0.16 + Math.random() * 0.1, vr: (Math.random() - 0.5) * 10 }); }
 function popText(x, y, text, big) { addFx({ k: 'text', x, y, vy: 1.2, life: 1.1, text, big }); }
@@ -238,7 +238,7 @@ function handleEvents() {
       addFx({ k: 'pop', x: e.x, y: e.y, life: 0.35, s: e.r, t2: e.t });
       if (SPR['foe_' + e.t + '_tumble'] && e.how !== 'washed') addFx({ k: 'tumble', x: e.x, y: e.y, vx: 1.6 + Math.random() * 2.2, vy: 5.5 + Math.random() * 2, vr: -(6 + Math.random() * 5), life: 2.4, s: e.r, t2: e.t });
       else if (SPR['foe_' + e.t + '_ko']) addFx({ k: 'ko', x: e.x, y: e.y, life: 0.75, s: e.r, t2: e.t });
-    } else if (v4Events(e)) {
+    } else if (v4Events(e) || trickEvents(e)) {
     } else if (e.e === 'blast') {
       if (!G.react || G.react.k !== 'cheer' || G.t > G.react.until) G.react = { k: 'cover', t: G.t, until: G.t + 0.9 };
       if (e.why === 'flare') { sfx('flare', e.x); sfx('fire', e.x); addFx({ k: 'glow', x: e.x, y: e.y, life: 0.7, s: 3.4 }); for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2; addFx({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4 + 1, life: 0.6, s: 0.12 }); } }
@@ -499,7 +499,7 @@ function drawPaintedGround(lv) {
     const RI = u.lily && SPR.lilypad ? SPR.lilypad : SPR.raft; if (RI) { const w = (u.w + (u.lily ? 0.8 : 0.4)) * z, h = w * RI.height / RI.width; ctx.drawImage(RI, -w / 2, -u.h / 2 * z - h * (u.lily ? 0.3 : 0.18), w, h); }
     else { ctx.fillStyle = '#7a5232'; ctx.fillRect(-u.w / 2 * z, -u.h / 2 * z, u.w * z, u.h * z); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(-u.w / 2 * z, -u.h / 2 * z, u.w * z, u.h * z); }
     ctx.restore(); });
-  drawMill(z);
+  drawMill(z); drawTricks(z);
   // grassy left bank
   const kh = 3.4 * z, kw = kh * BK.width / BK.height; const [kx, ky] = W2S(11.2 - kw / z, lv.area === 5 && BK !== SPR.bank ? 1.75 : 1.0); // grass line sits ~0.29 of the way down the picture, so this puts the turf at y = 0 where the sling and heroes stand
   ctx.drawImage(BK, kx, ky, kw, kh); if (kx > 0) { ctx.drawImage(BK, kx - kw + 2, ky, kw, kh); }
@@ -714,7 +714,7 @@ function drawWorld() {
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
     drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); drawBubble(u, x, y, z, t); });
   ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
-  drawRock(z);
+  drawRock(z); drawFlood(z);
   // heroes in flight
   S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
     if (u.lt == null) u.lt = t; const age = t - u.lt; const va = -Math.atan2(vv.y, vv.x); const blur = !u.hitT && age < 0.13 && Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05 && SPR['hero_' + u.type + '_blur'];

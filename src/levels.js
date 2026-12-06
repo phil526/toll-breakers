@@ -21,6 +21,10 @@ const LEVELS = (function () {
   function roof(o, x, y, m) { P(o, 'beam', x - 0.9, y + 0.2, m); P(o, 'beam', x + 0.9, y + 0.2, m); P(o, 'plank', x, y + 0.54, m); return y + 0.68; }
   function keg(o, x, y) { P(o, 'keg', x, y + 0.4, 'keg'); return y + 0.8; }
   function deck(o, x, w, h) { o.ground.push({ x, y: h / 2, w, h, look: 'bridge' }); return h; }
+  // v4.3 puzzle pieces: a keystone holds up everything within kr of it; levers drop a portcullis, swing a log or open a sluice; a toll gate splits two forts
+  function keyst(o, x, y, kr) { o.pieces.push({ s: 'block', x: +x.toFixed(3), y: +(y + 0.5).toFixed(3), m: 'key', a: 0, kr }); return y + 1; }
+  function lever(o, x, y, act, extra) { o.levers = o.levers || []; o.levers.push(Object.assign({ x, y, act }, extra || {})); }
+  function gate(o, x, y, h, hw) { o.gate = { x, y, h: h || 3.0, hw: hw || 1.5 }; }
   function sign(o, x, y) { P(o, 'sign', x, y + 0.42, 'sign'); return y + 0.84; }
   function raft(o, x, w, extra) { o.rafts = o.rafts || []; o.rafts.push(Object.assign({ x, y: -0.12, w, h: 0.5 }, extra || {})); return 0.13; }
   function rope(o, x1, y1, x2, y2) { o.ropes = o.ropes || []; o.ropes.push({ x1, y1, x2, y2 }); }
@@ -62,15 +66,16 @@ const LEVELS = (function () {
     keg(o, 29.2, d);
     y = hut(o, 31.8, d); F(o, 'goblin', 31.8, d + 0.45); y = hut(o, 31.8, y); P(o, 'long', 32.6, y + 0.18); F(o, 'goblin', 31.2, y + 0.73);
     P(o, 'tall', 34.6, d + 1.5); F(o, 'imp', 35.6, d + 0.4);
-    out.push(fin(o, 'Millrace Toll Gate', ['bristle', 'wick', 'cobble', 'bristle'], { area: 0, goal: { k: 'kegs' }, tip: 'WICK SETS WOOD ALIGHT. HAYSTACKS GO UP LIKE TORCHES, KEGS GO BOOM' })); }
+    lever(o, 36.75, d, 'port', { px: 35.65, py: d + 3.3, hw: 0.62, hh: 0.85 }); // v4.3: knock the lever and the portcullis drops on the imp
+    out.push(fin(o, 'Millrace Toll Gate', ['bristle', 'wick', 'cobble', 'bristle'], { area: 0, goal: { k: 'kegs' }, tip: 'WICK SETS WOOD ALIGHT AND KEGS GO BOOM. HIT THE LEVER TO DROP THE PORTCULLIS' })); }
   // ---------- WEIR CROSSING ----------
   { const o = L(); // 2-1: stone towers, first Mossback
     const d = deck(o, 31, 14, 1.4);
     let y = hut(o, 26, d, 'stone'); F(o, 'goblin', 26, d + 0.45); y = hut(o, 26, y); F(o, 'goblin', 26, y + 0.45);
-    y = blocks(o, 29.3, d, 3, 'stone'); P(o, 'plank', 30.4, y + 0.14, 'ice');
+    y = blocks(o, 29.3, keyst(o, 29.3, d, 3.6), 2, 'stone'); P(o, 'plank', 30.4, y + 0.14, 'ice'); // v4.3: the gold-rune keystone holds up both towers
     y = hut(o, 31.6, d, 'stone'); F(o, 'mossback', 31.6, d + 0.62); y = hut(o, 31.6, y, 'stone'); F(o, 'imp', 31.6, y + 0.4);
     keg(o, 34.2, d); P(o, 'bale', 35.8, d + 0.4, 'reed'); F(o, 'goblin', 35.8, d + 1.25);
-    out.push(fin(o, 'Weir Crossing', ['puff', 'bristle', 'cobble', 'wick'], { area: 1, wind: 1.6, riverFrom: 38, goal: { k: 'washed', n: 1 }, tip: 'PUFF SHOVES EVERYTHING NEAR HIM. WIND BENDS YOUR SHOT; KNOCK TROLLS INTO THE RIVER' })); }
+    out.push(fin(o, 'Weir Crossing', ['puff', 'bristle', 'cobble', 'wick'], { area: 1, wind: 1.6, riverFrom: 38, goal: { k: 'washed', n: 1 }, tip: 'BREAK THE GOLD-RUNE KEYSTONE AND EVERYTHING IT HOLDS UP COMES DOWN. WIND BENDS YOUR SHOT' })); }
   { const o = L(); // 2-2: the sluice house, high and narrow
     const d = deck(o, 31, 12, 1.4);
     let y = d; for (let i = 0; i < 3; i++) { y = hut(o, 28, y); F(o, i === 2 ? 'mossback' : 'goblin', 28, y - (i === 2 ? 0 : 0) + (i === 2 ? 0.62 : 0.45)); }
@@ -78,7 +83,8 @@ const LEVELS = (function () {
     y = d; for (let i = 0; i < 2; i++) { y = hut(o, 33.2, y, i ? 'wood' : 'stone'); } F(o, 'imp', 33.2, d + 0.4); F(o, 'goblin', 33.2, y + 0.45);
     o.ground.push({ x: 36.4, y: d + 1.6, w: 1.0, h: 3.2, look: 'stone' }); o.ground.push({ x: 41.6, y: d + 1.6, w: 1.0, h: 3.2, look: 'stone' });
     rope(o, 36.9, d + 3.15, 41.1, d + 3.15); F(o, 'goblin', 39.0, d + 3.7);
-    out.push(fin(o, 'Sluice House', ['bristle', 'wick', 'puff', 'cobble', 'bristle'], { area: 1, wind: -1.2, riverFrom: 42.1, goal: { k: 'rope' }, tip: 'ROPE BRIDGES SWING. BURN OR SNAP THE ROPE AND THE GOBLIN GOES IN THE RIVER' })); }
+    lever(o, 36.4, d + 3.2, 'flood', { x0: 25.4, x1: 35.9, base: d, top: d + 3.0 }); // v4.3: the sluice lever floods the bottom two floors
+    out.push(fin(o, 'Sluice House', ['bristle', 'wick', 'puff', 'cobble', 'bristle'], { area: 1, wind: -1.2, riverFrom: 42.1, goal: { k: 'rope' }, tip: 'HIT THE SLUICE LEVER ON THE STONE PILLAR TO FLOOD THE SLUICE HOUSE. SNAP THE ROPE BRIDGE TOO' })); }
   { const o = L(); // 2-3: first troll, Grumbold, behind a stone wall
     const d = deck(o, 32, 16, 1.4);
     blocks(o, 25.5, d, 3, 'moss'); blocks(o, 26.5, d, 2, 'moss'); P(o, 'bale', 26.5, d + 2.4, 'hay');
@@ -93,13 +99,17 @@ const LEVELS = (function () {
     P(o, 'tall', 28.4, d + 1.5); P(o, 'tall', 31.2, d + 1.5); P(o, 'long', 29.8, d + 3.18); F(o, 'troll', 29.8, d + 0.95);
     keg(o, 32.6, d); P(o, 'tall', 34.0, d + 1.5); P(o, 'tall', 36.8, d + 1.5); P(o, 'long', 35.4, d + 3.18); F(o, 'troll', 35.4, d + 0.95);
     F(o, 'goblin', 35.4, d + 3.73); blocks(o, 38.6, d, 2, 'stone'); F(o, 'mossback', 38.6, d + 2.62);
-    out.push(fin(o, 'Twin Trolls\' Span', ['thistle', 'cobble', 'wick', 'puff', 'cobble'], { area: 2, goal: { k: 'spare', n: 1 }, tip: 'THISTLE THE OWL GLIDES. TAP TO DROP A SEED-BOMB' })); }
-  { const o = L(); // 3-2: the keg store
-    const d = deck(o, 33, 16, 1.6);
+    lever(o, 24.3, d, 'log', { px: 35.4, py: d + 6.8, len: 5.6, side: 1, from: 100 }); // v4.3: the battering log swings through both troll gates
+    out.push(fin(o, 'Twin Trolls\' Span', ['thistle', 'cobble', 'wick', 'puff', 'cobble'], { area: 2, goal: { k: 'spare', n: 1 }, tip: 'THISTLE THE OWL GLIDES: TAP TO DROP A SEED-BOMB. THE LEVER BY THE FIRST HUT LETS GO OF THE BATTERING LOG' })); }
+  { const o = L(); // 3-2: the keg store, and (v4.3) a second fort behind a toll gate
+    const d = deck(o, 38, 26, 1.6);
     let y = hut(o, 27, d); keg(o, 26.5, d); keg(o, 27.5, d); y = hut(o, 27, y); F(o, 'goblin', 27, y + 0.45);
     y = hut(o, 30.4, d, 'stone'); F(o, 'mossback', 30.4, d + 0.62); y = hut(o, 30.4, y, 'stone'); F(o, 'mossback', 30.4, y + 0.62);
     keg(o, 33, d); keg(o, 33, d + 0.8); y = hut(o, 35.6, d); F(o, 'troll', 35.6, y + 0.95);
-    out.push(fin(o, 'Powder Store', ['wick', 'thistle', 'puff', 'cobble', 'bristle'], { area: 2, goal: { k: 'kegs' } })); }
+    gate(o, 38.4, d, 3.0, 1.5);
+    y = hut(o, 41.2, d, 'stone'); F(o, 'goblin', 41.2, d + 0.45); y = hut(o, 41.2, y); F(o, 'imp', 41.2, y + 0.4); keg(o, 43.4, d);
+    P(o, 'tall', 44.8, d + 1.5); P(o, 'tall', 47.6, d + 1.5); P(o, 'long', 46.2, d + 3.18); F(o, 'mossback', 46.2, d + 0.62); F(o, 'goblin', 46.2, d + 3.81);
+    out.push(fin(o, 'Powder Store', ['wick', 'thistle', 'puff', 'cobble', 'bristle', 'cobble', 'wick'], { area: 2, goal: { k: 'kegs' }, tip: 'TWO FORTS: CLEAR THE FIRST AND THE TOLL GATE OPENS ON THE SECOND' })); }
   { const o = L(); // 3-3: OLD TOLLMAW on his gatehouse
     const d = deck(o, 35, 22, 1.8);
     blocks(o, 26, d, 3, 'stone'); F(o, 'goblin', 26, d + 3.45);
@@ -195,7 +205,7 @@ const LEVELS = (function () {
   out.weekly = function (seed) { const tw = ['gale', 'ice', 'nocobble', 'rafts', 'big'][seed % 5]; return out.build(seed * 7919 + 13, { name: 'Tollmaw\'s Weekly Toll', n: 3, tollmaw: true, twist: tw, area: tw === 'rafts' ? 3 : 2, big: tw === 'big' ? 0.6 : 0.15, nHeroes: tw === 'nocobble' ? 7 : 6, windOK: true }); };
   out.gauntlet = function (seed, k, heroes, node) { return out.build(seed + k * 7717, { name: (node === 'elite' ? 'Elite Fort ' : node === 'chest' ? 'Treasure Fort ' : 'Gauntlet Fort ') + (k + 1), v4: k >= 1, n: Math.min(4, 2 + Math.floor(k / 3) + (node === 'elite' ? 1 : 0)), big: Math.min(0.75, k * 0.06 + (node === 'elite' ? 0.3 : 0)), area: k % 4 === 3 ? 3 : k % 3, heroes, windOK: k > 2, cage: k % 2 === 1, chests: node === 'chest' ? 2 : 1 }); };
   // par: how many heroes a good run needs (the level proof's shots plus one)
-  [2, 2, 2, 4, 3, 2, 5, 5, 8, 2, 3, 2].forEach((n, i) => { out[i].par = n; });
+  [2, 2, 2, 4, 3, 2, 5, 7, 8, 2, 3, 2].forEach((n, i) => { out[i].par = n; });
   // caged friends sit on these bridges (only added by the game, so the proof's levels stay the same)
   // ---------- BEYOND THE WEND (map 2; game index 100 + i) ----------
   // 0-15: four areas of three bridges and a boss; 16-17: secret bridges (3-star the bridge before); 18-19: bonus forts up the side paths
