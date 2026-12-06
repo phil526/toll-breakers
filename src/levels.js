@@ -375,6 +375,70 @@ const LEVELS = (function () {
     const t2 = cliff(o, 35, 2.2, 4.4); rope(o, 28.2, t, 32.8, t2); F(o, 'imp', 30.5, (t + t2) / 2 + 0.5);
     keg(o, 34, t2); y = hut(o, 35.6, t2); F(o, 'goblin', 35.6, t2 + 0.45); keg(o, 35.6, y); F(o, 'imp', 36.9, t2 + 0.4);
     wend[19] = fin(o, 'Cloud Market', ['wick', 'bristle', 'lily', 'puff'], Object.assign({ wind: 0.3, gust: { per: 6, str: 2.4 }, bonus: true, goal: { k: 'kegs' }, tip: 'A BONUS FORT: EVERY ACORN COUNTS DOUBLE HERE' }, CS)); }
+  // ---------- MAP 3: THE TOLL KING'S REALM (Philip 6 Dec: "later stages, like a fortress and a castle"); game index 200 + i (wend[100 + i]) ----------
+  // stone bases rise out of the moat; Goblin Archers shoot at the queue; drawbridges crash down outwards when their lever is knocked
+  const moat = (o, x, top, w) => { o.ground.push({ x, y: (top - 3) / 2, w, h: top + 3, look: 'stone' }); return top; };
+  const wall = (o, x, base, n) => { let y = blocks(o, x, base, n, 'stone'); P(o, 'brick', x, y + 0.25, 'stone'); return y + 0.5; }; // a stone wall stack with a battlement brick on top
+  const FT = { area: 8, riverFrom: 19 }, CT = { area: 9, riverFrom: 19 };
+  { const o = L(); // 9-1 Moat Watch: an outpost in the moat, a raised drawbridge, the gatehouse behind it
+    const t = moat(o, 29, 1.6, 10); moat(o, 21.4, 0.9, 1.4); F(o, 'goblin', 21.4, 0.9 + 0.45);
+    let y = hut(o, 25.8, t, 'stone'); F(o, 'goblin', 25.8, t + 0.45); F(o, 'archer', 25.3, y + 0.45);
+    lever(o, 26.5, y, 'draw', { px: 24.2, py: t, len: 3.2 }); // the drawbridge stands at the front of the gatehouse; its lever is on the roof
+    y = wall(o, 30, t, 3); F(o, 'archer', 30, y + 0.45); y = hut(o, 32.6, t); F(o, 'goblin', 32.6, t + 0.45); F(o, 'imp', 32.6, y + 0.4);
+    wend[100] = fin(o, 'Moat Watch', ['bristle', 'cobble', 'wick', 'thistle', 'puff'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'GOBLIN ARCHERS SHOOT AT YOUR HEROES. KNOCK THE LEVER ON THE GATEHOUSE AND THE DRAWBRIDGE CRASHES DOWN' }, FT)); }
+  { const o = L(); // 9-2 Archers' Wall: a long wall, three archers on the battlements, a keystone in the middle
+    const t = moat(o, 30, 1.4, 12);
+    let y = wall(o, 25.4, t, 3); F(o, 'archer', 25.4, y + 0.45);
+    y = blocks(o, 28.2, keyst(o, 28.2, t, 3.2), 2, 'stone'); P(o, 'slab', 28.2, y + 0.25, 'stone'); F(o, 'archer', 28.2, y + 0.95);
+    y = wall(o, 31, t, 3); F(o, 'archer', 31, y + 0.45); F(o, 'goblin', 29.6, t + 0.45); F(o, 'goblin', 26.8, t + 0.45);
+    y = hut(o, 34, t, 'stone'); F(o, 'mossback', 34, t + 0.62); F(o, 'goblin', 34, y + 0.45);
+    wend[101] = fin(o, 'Archers\' Wall', ['bristle', 'cobble', 'puff', 'wick', 'thistle', 'bristle'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'THREE ARCHERS ON THE WALL. THE KEYSTONE IN THE MIDDLE HOLDS IT ALL UP' }, FT)); }
+  { const o = L(); // 9-3 The Bailey Gate: an outer bailey with a drawbridge, a toll gate, the inner tower
+    const t = moat(o, 32, 1.4, 16);
+    lever(o, 26.0, t + 2.24, 'draw', { px: 24.4, py: t, len: 3.2 }); let y = hut(o, 26.0, t, 'stone'); F(o, 'goblin', 26.0, t + 0.45); moat(o, 21.4, 0.8, 1.4); F(o, 'archer', 21.4, 0.8 + 0.45);
+    y = wall(o, 28.6, t, 2); F(o, 'archer', 28.6, y + 0.45);
+    gate(o, 31.2, t, 3.0, 1.5);
+    y = hut(o, 34.6, t, 'stone'); F(o, 'goblin', 34.6, t + 0.45); y = hut(o, 34.6, y); F(o, 'archer', 34.6, y + 0.45); y = wall(o, 37.2, t, 3); F(o, 'mossback', 37.2, y + 0.62);
+    wend[102] = fin(o, 'The Bailey Gate', ['cobble', 'bristle', 'wick', 'puff', 'thistle', 'cobble', 'bristle'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'CLEAR THE OUTER BAILEY TO OPEN THE TOLL GATE. THE LEVER ON THE HUT ROOF DROPS THE DRAWBRIDGE' }, FT)); }
+  { const o = L(); // 9-4 Captain Brassjaw: the fortress captain behind his shield, archers on the walls
+    const t = moat(o, 32, 1.6, 16);
+    let y = wall(o, 25.6, t, 3); F(o, 'archer', 25.6, y + 0.45); y = hut(o, 28.4, t, 'stone'); F(o, 'goblin', 28.4, t + 0.45);
+    F(o, 'captain', 32.4, t + 1.2);
+    y = wall(o, 35.8, t, 4); F(o, 'archer', 35.8, y + 0.45); y = hut(o, 38.4, t); F(o, 'goblin', 38.4, t + 0.45);
+    const re1 = L(); hut(re1, 28.4, t, 'stone'); const re2 = L(); blocks(re2, 30.2, t, 2, 'stone');
+    wend[103] = fin(o, 'Captain Brassjaw', ['cobble', 'bristle', 'thistle', 'wick', 'puff', 'shellby'], Object.assign({ boss: true, bossName: 'CAPTAIN BRASSJAW', bossHome: { x: 32.4, y: t + 1.2 },
+      rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble', 'thistle'], ['shellby', 'puff', 'bristle']], summon: [[{ t: 'archer', x: 28.4, y: t + 2.3 }], [{ t: 'archer', x: 30.2, y: t + 2.5 }, { t: 'archer', x: 25.6, y: t + 3.5 }]], goal: { k: 'spare', n: 1 },
+      phaseText: [['CAPTAIN BRASSJAW GETS BACK UP!', 'HE CALLS AN ARCHER UP ONTO THE WALL'], ['BRASSJAW BLOWS HIS HORN!', 'TWO MORE ARCHERS. HIS SHIELD STILL BLOCKS FROM THE FRONT']],
+      tip: 'CAPTAIN BRASSJAW\'S SHIELD BLOCKS HITS FROM THE FRONT. DROP HEROES ON HIM FROM ABOVE' }, FT)); }
+  { const o = L(); // 10-1 Castle Gate: a portcullis over the gate, towers either side
+    const t = moat(o, 31, 1.6, 14);
+    let y = wall(o, 25, t, 4); F(o, 'archer', 25, y + 0.45); y = hut(o, 27.6, t, 'stone'); F(o, 'goblin', 27.6, t + 0.45); F(o, 'imp', 27.6, y + 0.4);
+    P(o, 'tall', 29.6, t + 1.5, 'stone'); F(o, 'ogre', 30.8, t + 0.8); lever(o, 32.6, t, 'port', { px: 31.0, py: t + 3.3, hw: 0.75, hh: 0.9 });
+    y = wall(o, 34.2, t, 4); F(o, 'archer', 34.2, y + 0.45); y = hut(o, 36.6, t); F(o, 'goblin', 36.6, t + 0.45);
+    wend[104] = fin(o, 'Castle Gate', ['bristle', 'cobble', 'thistle', 'wick', 'puff', 'shellby'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'THE PORTCULLIS HANGS OVER THE OGRE. KNOCK THE LEVER BEHIND HIM' }, CT)); }
+  { const o = L(); // 10-2 Twin Towers: two tall towers full of archers, a keystone at the foot of the far one
+    const t = moat(o, 31, 1.4, 14);
+    let y = t; for (let i = 0; i < 3; i++) { y = hut(o, 26.4, y, i ? 'wood' : 'stone'); F(o, i === 2 ? 'archer' : 'goblin', 26.4, y + 0.45); }
+    y = keyst(o, 32.4, t, 3.4); y = blocks(o, 32.4, y, 1, 'stone'); y = hut(o, 32.4, y, 'stone'); F(o, 'goblin', 32.4, y - 1.3 + 0.12); y = hut(o, 32.4, y); F(o, 'archer', 32.4, y + 0.45);
+    F(o, 'goblin', 29.4, t + 0.45); P(o, 'post', 29.4 + 0.9, t + 0.95);
+    wend[105] = fin(o, 'Twin Towers', ['bristle', 'cobble', 'puff', 'wick', 'thistle', 'cobble'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'TWO TALL TOWERS. BREAK THE KEYSTONE AT THE FOOT OF THE FAR ONE' }, CT)); }
+  { const o = L(); // 10-3 The Great Hall: a battering ram hangs over the hall; a shaman heals the guards
+    const t = moat(o, 32, 1.6, 16);
+    let y = wall(o, 25, t, 3); F(o, 'archer', 25, y + 0.45); shamanHut(o, 28.2, t, 'stone');
+    P(o, 'tall', 31.4, t + 1.5, 'stone'); P(o, 'tall', 34.6, t + 1.5, 'stone'); P(o, 'long', 33, t + 3.18, 'stone'); F(o, 'troll', 33, t + 0.95); F(o, 'archer', 33, t + 3.81);
+    lever(o, 37.4, t, 'log', { px: 33, py: t + 6.6, len: 5.2, side: 1, from: 95 }); y = hut(o, 39.2, t); F(o, 'goblin', 39.2, t + 0.45);
+    wend[106] = fin(o, 'The Great Hall', ['wick', 'cobble', 'bristle', 'thistle', 'puff', 'shellby', 'cobble'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'BURN THE SHAMAN\'S HUT. THE LEVER AT THE BACK LETS THE BATTERING RAM SWING THROUGH THE HALL' }, CT)); }
+  { const o = L(); // 10-4 The Toll King: on top of his keep, archers on the towers either side
+    const t = moat(o, 33, 1.6, 18);
+    let y = wall(o, 25.6, t, 4); F(o, 'archer', 25.6, y + 0.45); y = hut(o, 28.4, t, 'stone'); F(o, 'goblin', 28.4, t + 0.45);
+    [31.4, 33.4, 35.4].forEach((x) => { P(o, 'pillar', x, t + 0.75, 'stone'); P(o, 'pillar', x, t + 2.25, 'stone'); }); P(o, 'slab', 32.4, t + 3.25, 'stone'); P(o, 'slab', 34.4, t + 3.25, 'stone');
+    F(o, 'mossback', 32.4, t + 0.62); F(o, 'goblin', 34.4, t + 0.45); F(o, 'tollking', 33.4, t + 3.5 + 1.4);
+    y = wall(o, 38.6, t, 4); F(o, 'archer', 38.6, y + 0.45); y = hut(o, 41.2, t); F(o, 'goblin', 41.2, t + 0.45);
+    const re1 = L(); [31.4, 35.4].forEach((x) => P(re1, 'post', x, t + 0.95)); P(re1, 'long', 33.4, t + 2.08); const re2 = L(); hut(re2, 28.4, t, 'stone'); blocks(re2, 37.0, t, 2, 'stone');
+    wend[107] = fin(o, 'The Toll King', ['cobble', 'bristle', 'wick', 'thistle', 'puff', 'shellby', 'lily'], Object.assign({ boss: true, bossName: 'THE TOLL KING', bossHome: { x: 33.4, y: t + 3.5 + 1.4 },
+      rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble', 'thistle'], ['shellby', 'puff', 'bristle']], summon: [[{ t: 'archer', x: 28.4, y: t + 2.3 }], [{ t: 'archer', x: 37.0, y: t + 2.5 }, { t: 'archer', x: 25.6, y: t + 4.5 }]], goal: { k: 'spare', n: 1 },
+      phaseText: [['THE TOLL KING STANDS BACK UP!', 'HE RINGS FOR HIS ARCHERS'], ['THE TOLL KING\'S LAST STAND!', 'EVERY ARCHER IN THE CASTLE TO THE WALLS']],
+      tip: 'THE TOLL KING RULES EVERY BRIDGE FROM HIS KEEP. BRING HIM DOWN AND THE RIVER RUNS FREE' }, CT)); }
   // ---------- TRICK BRIDGES (v4.5, Philip 6 Dec: "25 more levels"): quick one-trick bridges, 5 sets of 5, game index 300 + j (wend[200 + j]) ----------
   const QK = []; const q = (o, name, heroes, extra) => QK.push(fin(o, name, heroes.concat(heroes.slice(0, 1)), Object.assign({ quick: true, goal: { k: 'spare', n: 1 } }, extra)));
   // set 1: Millrace (area 0), the basics
@@ -459,6 +523,8 @@ const AREAS = [
   { name: 'BRAMBLE BOG', sky: ['#e6d79a', '#a8b07a', '#5d6d58'], hill: '#5e6e4e', near: '#4c5a36', leaf: '#8a9a3a' },
   { name: 'COGWHEEL MILL', sky: ['#f2c48a', '#cf8a5e', '#7a5a62'], hill: '#7a6258', near: '#6a5a40', leaf: '#c97a2e' },
   { name: 'CLOUDSPAN HEIGHTS', sky: ['#cfe6f6', '#a9c8ea', '#7a9ad0'], hill: '#9ab2d6', near: '#7f9a6a', leaf: '#e8f0ff' },
+  { name: 'THE FORTRESS', sky: ['#e8c6a0', '#b98a7a', '#6a5a7a'], hill: '#6e6478', near: '#5e6a4e', leaf: '#b8743a' },
+  { name: 'THE CASTLE', sky: ['#f0b08a', '#b0607a', '#3e3060'], hill: '#4e4670', near: '#4a5642', leaf: '#d9a03a' },
 ];
 // the third star on each bridge
 const GOALS = {

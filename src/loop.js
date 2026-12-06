@@ -92,25 +92,27 @@ function setupFoes(S, i) {
   const big = S.foes.filter((b) => { const u = b.getUserData(); return (u.t === 'mossback' || u.t === 'troll') && !u.lobber; }).sort((a, b) => b.getUserData().max - a.getUserData().max);
   const elite = i === GAUNTLET && G.run && G.run.node === 'elite';
   if ((deep || elite) && big[0]) big[0].getUserData().satchel = true; else if (elite) { const any = S.foes.filter((b) => !b.getUserData().lobber && b.getUserData().t !== 'tollmaw'); if (any[0]) any[0].getUserData().satchel = true; }
+  S.foes.forEach((b) => { const u = b.getUserData(); if (u.t === 'archer') u.lobber = true; }); // map 3: every Goblin Archer shoots at the heroes in the queue
   G.lob = { n: 0, throws: 0, told: false }; G.rock = null;
 }
-const lobber = () => G.S && G.S.foes.find((b) => { const u = b.getUserData(); return u.lobber && !u.dead; });
+const lobber = () => G.S && G.S.foes.find((b) => { const u = b.getUserData(); return (u.lobber || u.t === 'archer') && !u.dead; });
 function lobberTurn() { // called each time a shot ends and the next hero hops up
-  const S = G.S; const lb = lobber(); if (!lb || G.plain || !G.lob || G.lob.throws >= 2 || S.queue.length < 3) { if (G.lob) G.lob.n = Math.min(G.lob.n, 1); return; }
-  G.lob.n++; if (G.lob.n === 1 && !G.lob.told) { G.lob.told = true; G.banner = { text: 'A GOBLIN IS LOBBING ROCKS!', sub: 'KNOCK HIM OUT BEFORE HE BONKS A HERO', t: 0.2 }; sfx('goblin', lb.getPosition().x); }
-  if (G.lob.n >= 2) { const p = lb.getPosition(); G.rock = { t: 0, x0: p.x - 0.3, y0: p.y + lb.getUserData().r + 0.4 }; G.lob.n = 0; G.lob.throws++; sfx('whoosh', p.x); }
+  const S = G.S; const lb = lobber(); const arch = lb && lb.getUserData().t === 'archer'; if (!lb || G.plain || !G.lob || G.lob.throws >= (arch ? 4 : 2) || S.queue.length < 3) { if (G.lob) G.lob.n = Math.min(G.lob.n, 1); return; }
+  G.lob.n++; if (G.lob.n === 1 && !G.lob.told) { G.lob.told = true; G.banner = arch ? { text: 'GOBLIN ARCHERS!', sub: 'KNOCK THEM OUT BEFORE THEY PIN A HERO', t: 0.2 } : { text: 'A GOBLIN IS LOBBING ROCKS!', sub: 'KNOCK HIM OUT BEFORE HE BONKS A HERO', t: 0.2 }; sfx('goblin', lb.getPosition().x); }
+  if (G.lob.n >= 2) { const p = lb.getPosition(); G.rock = { t: 0, x0: p.x - 0.3, y0: p.y + lb.getUserData().r + 0.4, arrow: arch }; G.lob.n = 0; G.lob.throws++; sfx('whoosh', p.x); }
 }
 function updateRock(dt) {
   const R = G.rock; if (!R) return; R.t += dt; const S = G.S; const waiting = S.queue.length - 1; const gx = -3.0 - Math.max(0, waiting - 1) * 0.95; R.x1 = gx; R.y1 = GROUND_Y + 0.5;
-  if (R.t >= 1.1 && !R.hit) { R.hit = true; if (S.queue.length >= 3 && !G.result) { const ty = S.queue.pop(); sfx('stone', gx); sfx('ouch', gx); G.shake = Math.min(1, G.shake + 0.3); popText(gx, GROUND_Y + 1.6, 'BONK!', true); addFx({ k: 'bonk', x: gx, y: GROUND_Y + 0.5, vx: -3.2, vy: 6, vr: 7, life: 1.6, s: SIM.HERO[ty].r, t2: ty }); G.react = { k: 'cover', t: G.t, until: G.t + 1.2 }; } }
+  const TT = R.arrow ? 0.75 : 1.1; if (R.t >= TT && !R.hit) { R.hit = true; if (S.queue.length >= 3 && !G.result) { const ty = S.queue.pop(); sfx('stone', gx); sfx('ouch', gx); G.shake = Math.min(1, G.shake + 0.3); popText(gx, GROUND_Y + 1.6, R.arrow ? 'PINNED!' : 'BONK!', true); addFx({ k: 'bonk', x: gx, y: GROUND_Y + 0.5, vx: -3.2, vy: 6, vr: 7, life: 1.6, s: SIM.HERO[ty].r, t2: ty }); G.react = { k: 'cover', t: G.t, until: G.t + 1.2 }; } }
   if (R.t > 1.25) G.rock = null;
 }
-function drawRock(z) { const R = G.rock; if (!R || R.hit || R.x1 == null) return; const k = Math.min(1, R.t / 1.1); const x = lerp(R.x0, R.x1, k), y = lerp(R.y0, R.y1, k) + Math.sin(k * Math.PI) * 7; const [sx, sy] = W2S(x, y); const im = SPR.fx_rock || SPR.fx_chip_stone_0; if (!im) return; const s = 0.6 * z; ctx.save(); ctx.translate(sx, sy); ctx.rotate(R.t * 9); ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore(); }
+function drawRock(z) { const R = G.rock; if (!R || R.hit || R.x1 == null) return; const TT = R.arrow ? 0.75 : 1.1, arc = R.arrow ? 2.5 : 7; const k = Math.min(1, R.t / TT); const x = lerp(R.x0, R.x1, k), y = lerp(R.y0, R.y1, k) + Math.sin(k * Math.PI) * arc;
+  if (R.arrow && SPR.fx_arrow) { const im = SPR.fx_arrow, w = 1.1 * z, h = w * im.height / im.width; const dx = R.x1 - R.x0, dy = (R.y1 - R.y0) + Math.cos(k * Math.PI) * Math.PI * arc; const [ax, ay] = W2S(x, y); ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(-dy, dx)); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); return; } const [sx, sy] = W2S(x, y); const im = SPR.fx_rock || SPR.fx_chip_stone_0; if (!im) return; const s = 0.6 * z; ctx.save(); ctx.translate(sx, sy); ctx.rotate(R.t * 9); ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore(); }
 function drawFoeExtras(b, u, x, y, z) { // the rock held up by the lobber, the satchel on the elite
-  if (u.lobber && G.lob && (G.lob.n >= 1 || (G.rock && G.rock.t < 0.15)) && G.S.state === 'aim') { const im = !SPR['foe_' + u.t + '_throw'] && (SPR.fx_rock || SPR.fx_chip_stone_0); const s = u.r * z * 0.95; const bob = Math.sin(G.t * 8) * 2; if (im) ctx.drawImage(im, x + u.r * z * 0.15 - s / 2, y - u.r * z * 1.55 - s / 2 + bob, s, s); outlinedText('!', x + u.r * z * 0.9, y - u.r * z * 1.5 + bob, Math.max(14, u.r * z * 0.9), '#f5c542'); }
+  if ((u.lobber || u.t === 'archer') && G.lob && (G.lob.n >= 1 || (G.rock && G.rock.t < 0.15)) && G.S.state === 'aim') { const im = !SPR['foe_' + u.t + '_throw'] && (SPR.fx_rock || SPR.fx_chip_stone_0); const s = u.r * z * 0.95; const bob = Math.sin(G.t * 8) * 2; if (im) ctx.drawImage(im, x + u.r * z * 0.15 - s / 2, y - u.r * z * 1.55 - s / 2 + bob, s, s); outlinedText('!', x + u.r * z * 0.9, y - u.r * z * 1.5 + bob, Math.max(14, u.r * z * 0.9), '#f5c542'); }
   if (u.satchel) { const im = SPR.satchel || SPR.chest; if (im) { const w = u.r * z * 0.95, h = w * im.height / im.width; ctx.save(); ctx.translate(x - u.r * z * 0.72, y + u.r * z * 0.18); ctx.rotate(Math.sin(G.t * 3 + u.id) * 0.08 - b.getAngle() * 0.5); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); if ((G.t * 0.7 + u.id) % 1 < 0.06) goldStars(b.getPosition().x - u.r * 0.7, b.getPosition().y, 1, 1); } }
 }
-function lobberPose(u) { if (!u.lobber || !G.lob) return null; if (G.rock && G.rock.t < 0.25) return 'laugh'; if (G.lob.n >= 1 && G.S.state === 'aim') return SPR['foe_' + u.t + '_throw'] ? 'throw' : 'taunt_' + (Math.floor(G.t * 4) % 2); return null; }
+function lobberPose(u) { if (!(u.lobber || u.t === 'archer') || !G.lob) return null; if (G.rock && G.rock.t < 0.25) return 'laugh'; if (G.lob.n >= 1 && G.S.state === 'aim') return SPR['foe_' + u.t + '_throw'] ? 'throw' : 'taunt_' + (Math.floor(G.t * 4) % 2); return null; }
 
 // ---------- trick shots ----------
 const TRICKS = { bank: ['BANK SHOT', 3], long: ['LONG SHOT', 3], sky: ['SKY HIGH', 3], domino: ['DOMINO!', 4], splash: ['SPLASHDOWN', 4], one: ['ONE AND DONE', 6], gasp: ['LAST GASP', 5] };

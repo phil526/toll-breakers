@@ -36,6 +36,9 @@ SIM.FOE = {
   frostqueen: { r: 1.35, density: 1.0, hp: 260, score: 25000, boss: true }, // Frostfen's boss: gets back up twice; the second time she freezes every wooden piece into ice
   tinker:   { r: 1.25, density: 1.3, hp: 250, score: 25000, boss: true },
   kite:     { r: 1.15, density: 0.7, hp: 150, score: 25000, boss: true }, // Cloudspan Heights' boss: Grumbold hangs from a kite over the gorge, bobbing wider each phase // Cogwheel Mill's boss: the Tinker King walks up and down in his barrel (faster each phase)
+  archer:   { r: 0.42, density: 0.9, hp: 10, score: 6000 },  // Goblin Archer (map 3): shoots arrows at the heroes waiting by the sling
+  captain:  { r: 1.2, density: 1.3, hp: 230, score: 25000, boss: true }, // the Fortress boss: Captain Brassjaw behind his shield wall
+  tollking: { r: 1.4, density: 1.2, hp: 300, score: 50000, boss: true }, // the final boss: the Toll King on top of his keep
   boghag:   { r: 1.3, density: 1.0, hp: 200, score: 25000, boss: true }, // Bramble Bog's boss: blows bubble shields round her lads before each fling (one more each phase; herself too in phase 3)
 };
 // ---- heroes ----
@@ -155,6 +158,7 @@ SIM.addTricks = function (S) {
     if (a === 'port') { const t = W.createBody({ type: 'static', position: V2(l.px, l.py) }); t.createFixture(PL.Box(l.hw || 0.95, l.hh || 1.0), { density: 4.0, friction: 0.8 }); t.setUserData({ kind: 'trap', k: 'port', hw: l.hw || 0.95, hh: l.hh || 1.0, y0: l.py }); u.trap = t; S.traps.push(t); }
     if (a === 'log') { const ang = (l.from || 100) * Math.PI / 180 * (l.side || -1); const x = l.px + Math.sin(ang) * l.len, y = l.py - Math.cos(ang) * l.len;
       const t = W.createBody({ type: 'static', position: V2(x, y), angle: ang }); t.createFixture(PL.Box(1.0, 0.32), { density: 4.0, friction: 0.6 }); t.setUserData({ kind: 'trap', k: 'log', px: l.px, py: l.py, len: l.len }); u.trap = t; S.traps.push(t); }
+    if (a === 'draw') { const t = W.createBody({ type: 'static', position: V2(l.px, l.py + l.len / 2) }); t.createFixture(PL.Box(0.22, l.len / 2), { density: 3.0, friction: 0.8 }); t.setUserData({ kind: 'trap', k: 'draw', px: l.px, py: l.py, len: l.len }); u.trap = t; S.traps.push(t); } // map 3: a raised drawbridge, hinged at its foot
     if (a === 'flood') S.flood = { on: false, x0: l.x0, x1: l.x1, base: l.base, top: l.top, h: l.base };
   });
   if (L.gate) { const g = L.gate; const b = W.createBody({ type: 'static', position: V2(g.x, g.y + g.h / 2) }); b.createFixture(PL.Box(g.hw || 1.5, g.h / 2), { friction: 0.8 }); b.setUserData({ kind: 'ledge', look: 'gate', w: (g.hw || 1.5) * 2, h: g.h }); S.gate = { b, x: g.x, y: g.y, h: g.h, open: null }; }
@@ -163,7 +167,8 @@ SIM.pullLever = function (S, u) {
   const l = u.l; u.pullT = S.t; S.events.push({ e: 'lever', x: l.x, y: l.y + 0.9, act: l.act });
   if (u.trap) { const t = u.trap, tu = t.getUserData(); t.setType('dynamic'); t.setAwake(true); tu.dropT = S.t; S.bodies.push(t);
     if (tu.k === 'port') { t.setFixedRotation(true); S.world.createJoint(PL.PrismaticJoint({}, S.ground, t, t.getPosition(), V2(0, 1))); t.setLinearVelocity(V2(0, -4)); } // drops straight down its grooves
-    if (tu.k === 'log') { S.world.createJoint(PL.RevoluteJoint({}, S.ground, t, V2(tu.px, tu.py))); t.setAngularDamping(0.35); } }
+    if (tu.k === 'log') { S.world.createJoint(PL.RevoluteJoint({}, S.ground, t, V2(tu.px, tu.py))); t.setAngularDamping(0.35); }
+    if (tu.k === 'draw') { S.world.createJoint(PL.RevoluteJoint({ enableLimit: true, lowerAngle: 0, upperAngle: Math.PI / 2 }, S.ground, t, V2(tu.px, tu.py))); t.setAngularVelocity(0.9); } } // the drawbridge crashes down outwards across the moat
   if (l.act === 'flood' && S.flood) { S.flood.on = true; S.flood.t = S.t; S.events.push({ e: 'flood', x: (S.flood.x0 + S.flood.x1) / 2, y: S.flood.base }); }
 };
 SIM.stepTricks = function (S, dt) {
@@ -253,7 +258,7 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     if (other && other.kind === 'trap') k *= 2.5;
     if (u.m === 'key') k *= other && (other.kind === 'hero' || other.kind === 'seed') ? 2 : 0.25; // keystones shrug off settling knocks but crack under a hero // v4.3: a dropped portcullis or the battering log
     if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp' || u.t === 'ropegob') ? 1.25 : 0.9;
-    if (u.t === 'ogre' && other && other.kind === 'hero' && pt) { const q = body.getPosition(); if ((pt.x - q.x) * u.face > -0.15 * u.r && pt.y < q.y + u.r * 0.45) { k *= other.type === 'cobble' || other.type === 'shellby' ? 0.5 : 0.25; u.blockT = S.t; if (m > 2) S.events.push({ e: 'block', x: pt.x, y: pt.y }); } } // the door shield takes a front hit
+    if ((u.t === 'ogre' || u.t === 'captain') && other && other.kind === 'hero' && pt) { const q = body.getPosition(); if ((pt.x - q.x) * u.face > -0.15 * u.r && pt.y < q.y + u.r * 0.45) { k *= other.type === 'cobble' || other.type === 'shellby' ? 0.5 : 0.25; u.blockT = S.t; if (m > 2) S.events.push({ e: 'block', x: pt.x, y: pt.y }); } } // the door shield takes a front hit
     if (S.boon.heavy && other && other.kind === 'hero') k *= 1.1 + 0.2 * Math.min(3, S.boon.heavy); // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
     u.hp -= k; if (u.kind === 'foe' && k > 1.5) u.ouchT = S.t;
     if (k > 1.5) S.events.push({ e: 'hit', x: pt ? pt.x : body.getPosition().x, y: pt ? pt.y : body.getPosition().y, m: u.m || 'foe', k, foe: u.kind === 'foe' ? u.t : null });
@@ -299,6 +304,7 @@ SIM.nextPhase = function (S, body, u) {
   u.phase++; u.hp = u.max; const lv = S.level; S.grace = S.t + 1.2;
   (lv.rebuild && lv.rebuild[u.phase - 2] || []).forEach((p) => { const b = SIM.addPiece(S, p); b.getUserData().rise = 1; });
   (lv.phaseHeroes && lv.phaseHeroes[u.phase - 2] || []).forEach((h) => S.queue.push(h));
+  (lv.summon && lv.summon[u.phase - 2] || []).forEach((f) => SIM.addFoe(S, f)); // map 3 bosses call fresh lads (archers) up onto the walls
   const hx = lv.bossHome ? lv.bossHome.x : u.home.x, hy = lv.bossHome ? lv.bossHome.y : u.home.y;
   body.setTransform(V2(hx, hy), 0); body.setLinearVelocity(V2(0, 0)); body.setAngularVelocity(0);
   if (u.t === 'frostqueen' && u.phase === 3) { S.pieces.forEach((b) => { const pu = b.getUserData(); if (pu.dead || pu.m !== 'wood') return; pu.m = 'ice'; pu.burns = false; pu.fire = 0; const k = SIM.MAT.ice.hp / SIM.MAT.wood.hp; pu.hp *= k; pu.max *= k; for (let fx = b.getFixtureList(); fx; fx = fx.getNext()) fx.setFriction(SIM.MAT.ice.friction); }); S.events.push({ e: 'freeze', x: hx, y: hy }); } // the Frost Troll Queen turns every wooden piece to ice
