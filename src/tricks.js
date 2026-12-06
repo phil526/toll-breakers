@@ -24,6 +24,8 @@ function drawTricks(z) { const S = G.S; if (!S || !S.levers) return; const t = G
     ctx.drawImage(im, x - (down ? w * 0.4 : w / 2), y - h, w, h); });
   // traps: the portcullis hangs on two ropes until its lever is knocked; the battering log is held up and swings down on its chain
   S.traps.forEach((b) => { const u = b.getUserData(), p = b.getPosition(); const [x, y] = W2S(p.x, p.y);
+    if (u.k === 'draw') { const im = SPR.drawbridge; const w = 0.62 * z, h = u.len * z; const tip = b.getWorldPoint(V2(0, u.len / 2)); if (u.dropT == null) { trickRope(tip.x, tip.y, u.px + 0.9, u.py + u.len + 0.4, z); }
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle()); if (im) ctx.drawImage(im, -w / 2 - 0.1 * z, -h / 2, w + 0.2 * z, h); else { ctx.fillStyle = '#7a5232'; ctx.fillRect(-w / 2, -h / 2, w, h); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(-w / 2, -h / 2, w, h); } ctx.restore(); }
     if (u.k === 'port') { if (u.dropT == null) { trickRope(p.x - u.hw * 0.7, p.y + u.hh, p.x - u.hw * 0.7, p.y + u.hh + 3, z); trickRope(p.x + u.hw * 0.7, p.y + u.hh, p.x + u.hw * 0.7, p.y + u.hh + 3, z); }
       const im = SPR.portcullis; const w = u.hw * 2.15 * z, h = u.hh * 2.2 * z; ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle()); if (im) ctx.drawImage(im, -w / 2, -h / 2, w, h); else { ctx.fillStyle = '#5a4a3a'; ctx.fillRect(-w / 2, -h / 2, w, h); } ctx.restore(); }
     if (u.k === 'log') { trickRope(u.px, u.py, p.x, p.y, z); const [px, py] = W2S(u.px, u.py); ctx.fillStyle = '#4a3a2a'; ctx.beginPath(); ctx.arc(px, py, z * 0.14, 0, 7); ctx.fill();
@@ -40,7 +42,7 @@ function drawKeystone(c, u, hw, hh, t) { const im = SPR.pc_keystone; if (!im) re
   const dmg = 1 - u.hp / u.max; if (dmg > 0.3) { c.globalAlpha = Math.min(0.6, dmg * 0.6); c.strokeStyle = INK; c.lineWidth = Math.max(1, hw * 0.08); c.beginPath(); c.moveTo(-hw * 0.4, -hh); c.lineTo(-hw * 0.1, -hh * 0.2); c.lineTo(-hw * 0.3, hh * 0.4); c.lineTo(hw * 0.1, hh); c.stroke(); c.globalAlpha = 1; }
   return true; }
 function trickEvents(e) {
-  if (e.e === 'lever') { sfx('wood', e.x, 6); sfx('chime'); popText(e.x, e.y + 0.6, e.act === 'port' ? 'PORTCULLIS!' : e.act === 'log' ? 'LOOK OUT BELOW!' : 'SLUICE OPEN!', true); return true; }
+  if (e.e === 'lever') { sfx('wood', e.x, 6); sfx('chime'); popText(e.x, e.y + 0.6, e.act === 'port' ? 'PORTCULLIS!' : e.act === 'log' ? 'LOOK OUT BELOW!' : e.act === 'draw' ? 'DRAWBRIDGE!' : 'SLUICE OPEN!', true); return true; }
   if (e.e === 'keystone') { sfx('crumble', e.x); sfx('stone', e.x, 10); G.shake = Math.min(1, G.shake + 0.7); goldStars(e.x, e.y + 0.5, 6, 4); popText(e.x, e.y + 1.4, 'KEYSTONE!', true);
     for (let i = 0; i < 8; i++) addFx({ k: 'smoke', x: e.x + (Math.random() - 0.5) * 2, y: e.y, vx: (Math.random() - 0.5) * 2, vy: 0.8, life: 1.1, s: 0.6, col: '#c9c2d6' }); return true; }
   if (e.e === 'flood') { sfx('splash', e.x); sfx('splash', e.x - 2); sfx('splash', e.x + 2); return true; }
@@ -51,5 +53,5 @@ function trickEvents(e) {
 function drawGusts() { const S = G.S; if (!S || !S.level.gust || !SPR.fx_gust) return; const g = S.level.gust, w = SIM.wind(S) - (S.level.wind || 0) * 0.75, k = Math.max(0, Math.min(1, w / g.str));
   if (k < 0.05) return; const im = SPR.fx_gust, h = Math.min(W, H) * 0.16; ctx.save();
   for (let i = 0; i < 5; i++) { const sp = 0.35 + (i % 3) * 0.12, x = ((G.t * sp * W * 0.6 + i * W * 0.29) % (W * 1.4)) - W * 0.2, y = H * (0.12 + ((i * 0.37) % 0.6)), s = h * (0.7 + (i % 2) * 0.5);
-    ctx.globalAlpha = k * 0.55; ctx.drawImage(im, x, y, s * im.width / im.height, s); }
+    ctx.globalAlpha = k * 0.4; ctx.drawImage(im, x, y, s * im.width / im.height, s); }
   ctx.restore(); }
