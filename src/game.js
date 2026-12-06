@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.9';
+const VERSION = 'v3.10';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -92,6 +92,7 @@ function startLevel(i, team) { G.mapChecked = false;
   G.result = null; G.endT = 0; G.look = false; G.hop = 1; G.aim.drag = false; G.aim.pull = null; G.aim.ang = 30; G.aim.pow = 0.85;
   fitCamera(true); G.cam.x = G.camMax; G.introT = 1.6; // start looking at the fort, then glide back to the sling
   G.banner = { text: lv.name.toUpperCase(), sub: i === WEEKLY ? TWIST[lv.twist] || bridgeLabel(i) : bridgeLabel(i), goal: i === GAUNTLET ? 'HEROES CARRY ON TO THE NEXT FORT' : lv.goal ? '3RD STAR: ' + GOALS[lv.goal.k](lv.goal) : '', t: 0 };
+  const nfb = !G.plain && newFoeBanner(lv); if (nfb) G.banner = nfb;
   if (G.revenge) G.banner = { text: 'TOLLMAW\'S REVENGE!', sub: 'THE TROLLS RETOOK ' + lv.name.toUpperCase() + '. WIN IT BACK FOR DOUBLE ACORNS', t: 0 };
   G.hint = lv.tip ? 7 : 0; musicPlay(lv.boss ? 'boss' : 'area' + lv.area);
   if (lv.wind) sfx('wind');
@@ -235,6 +236,7 @@ function handleEvents() {
       addFx({ k: 'pop', x: e.x, y: e.y, life: 0.35, s: e.r, t2: e.t });
       if (SPR['foe_' + e.t + '_tumble'] && e.how !== 'washed') addFx({ k: 'tumble', x: e.x, y: e.y, vx: 1.6 + Math.random() * 2.2, vy: 5.5 + Math.random() * 2, vr: -(6 + Math.random() * 5), life: 2.4, s: e.r, t2: e.t });
       else if (SPR['foe_' + e.t + '_ko']) addFx({ k: 'ko', x: e.x, y: e.y, life: 0.75, s: e.r, t2: e.t });
+    } else if (v4Events(e)) {
     } else if (e.e === 'blast') {
       if (!G.react || G.react.k !== 'cheer' || G.t > G.react.until) G.react = { k: 'cover', t: G.t, until: G.t + 0.9 };
       if (e.why === 'flare') { sfx('flare', e.x); sfx('fire', e.x); addFx({ k: 'glow', x: e.x, y: e.y, life: 0.7, s: 3.4 }); for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2; addFx({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4 + 1, life: 0.6, s: 0.12 }); } }
@@ -620,6 +622,7 @@ function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   const S = G.S, p = b.getPosition(), big = u.t === 'troll' || u.t === 'tollmaw' || u.t === 'mossback';
   if (G.forcePose) return G.forcePose; // test screenshots
   if (u.ouchT != null && S.t - u.ouchT < 0.45 && u.hp > 0) return 'ouch';
+  const v4 = v4Pose(S, u); if (v4) return v4;
   if (u.gaspT != null && t - u.gaspT < 0.9) return 'scared';
   if (G.laughT != null && t - G.laughT > i * 0.07 && t - G.laughT < 1.9) return 'laugh';
   const vv = b.getLinearVelocity(); if (Math.abs(b.getAngularVelocity()) > 1.2 || (Math.abs(b.getAngle()) > 0.28 && Math.hypot(vv.x, vv.y) > 0.35)) return 'teeter';
@@ -702,7 +705,7 @@ function drawWorld() {
   S.foes.forEach((b, i) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); aliveTick(u); const [x, y] = W2S(p.x + (u.dx || 0) + aliveShake(u), p.y);
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); });
+    drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); });
   ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
   drawRock(z);
   // heroes in flight
@@ -746,6 +749,7 @@ function drawFx(f, z) {
   else if (f.k === 'spark') { ctx.globalAlpha = 1 - k; ctx.fillStyle = k < 0.4 ? '#ffd25a' : '#f0742a'; ctx.beginPath(); ctx.arc(x, y, Math.max(1, f.s * z * (1 - k)), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   else if (f.k === 'tumble') { ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.globalAlpha = clamp((f.life - f.t) / 0.3, 0, 1); drawFoePose(ctx, f.t2, f.s * z, 'tumble'); ctx.restore(); ctx.globalAlpha = 1; }
   else if (f.k === 'leaf') { ctx.globalAlpha = clamp((f.life - f.t) / 0.4, 0, 1); drawLeaf(x, y, Math.max(6, z * f.s), f.rot, f.v); ctx.globalAlpha = 1; }
+  else if (f.k === 'heal') drawHealFx(f, x, y, k, z);
   else if (f.k === 'mound') { const im = SPR['fx_dust_' + (Math.floor(f.t * 14) % 4)] || SPR.fx_dust_0; if (im) { const w = f.s * z * 1.8, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h * 0.8, w, h); } } // Burrow tunnelling under the fort
   else if (f.k === 'popup') { const R = SIM.HERO.burrow.r * z, up = Math.sin(Math.min(1, k * 1.25) * Math.PI); ctx.save(); ctx.beginPath(); ctx.rect(x - R * 3, y - R * 6, R * 6, R * 6); ctx.clip(); ctx.translate(x, y + R * 2.4 - up * R * 3.2); drawHero(ctx, 'burrow', R, f.t, { cheer: true }); ctx.restore(); } // he pops his head up, then ducks back down
   else if (f.k === 'tongue' && SPR.fx_tongue) { const [tx, ty] = W2S(f.tx, f.ty); const d = Math.hypot(tx - x, ty - y), reach = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65 * 0.9, im = SPR.fx_tongue, h = f.s * z * 1.2; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ty - y, tx - x)); ctx.drawImage(im, 0, -h / 2, Math.max(h, d * reach), h); ctx.restore(); } // Lily's sticky tongue

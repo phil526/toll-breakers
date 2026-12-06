@@ -29,6 +29,9 @@ SIM.FOE = {
   mossback: { r: 0.62, density: 1.1, hp: 55, score: 7000 },
   troll:    { r: 0.95, density: 1.0, hp: 120, score: 10000 },
   tollmaw:  { r: 1.45, density: 1.0, hp: 320, score: 25000 },
+  ogre:     { r: 0.8, density: 1.1, hp: 70, score: 8000 },   // Shield Ogre: his door blocks hits from the front, so hit him from above
+  ropegob:  { r: 0.42, density: 0.9, hp: 10, score: 6000 },  // Rope Goblin: swings on a rope tied to a tower
+  shaman:   { r: 0.45, density: 0.9, hp: 16, score: 7000 },  // Toadstool Shaman: heals the foes near him before each fling
 };
 // ---- heroes ----
 SIM.HERO = {
@@ -95,7 +98,7 @@ SIM.create = function (level, opts) {
   level.pieces.forEach((p) => { SIM.addPiece(S, p).getUserData().src = p; });
   if (opts.cage) SIM.addPiece(S, opts.cage).getUserData().hold = opts.cage.hold || 'bristle'; // a caged friend (only in the game, so the level proof is unchanged)
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'cage' && !u.hold) u.hold = (u.src && u.src.hold) || opts.hold || 'bristle'; });
-  (level.foes || []).forEach((f) => SIM.addFoe(S, f));
+  S.ropeQ = []; (level.foes || []).forEach((f) => SIM.addFoe(S, f)); SIM.tieRopes(S);
   (level.ropes || []).forEach((r) => SIM.addRope(S, r));
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'chest') S.stat.chestTotal = (S.stat.chestTotal || 0) + 1; if (u.m === 'keg') S.stat.kegsTotal++; if (u.m === 'ice') S.stat.iceTotal++; if (u.m === 'sign') S.stat.signTotal++; });
 
@@ -121,6 +124,7 @@ SIM.create = function (level, opts) {
   // settle the structure before damage counts
   for (let i = 0; i < (opts.settle || 150); i++) { SIM.moveRafts(S, i / 60); W.step(1 / 60, 8, 3); }
   S.bodies.forEach((b) => { b.setLinearVelocity(V2(0, 0)); b.setAngularVelocity(0); });
+  S.foes.forEach((b) => { const u = b.getUserData(); if (u.swing) b.setLinearVelocity(V2(u.face > 0 ? -2.6 : 2.6, 0)); }); // Rope Goblins start swinging
   S.damageOn = true;
   S.foeCount = S.foes.length;
   (opts.boons || []).forEach((bid) => { const q = String(bid).split(':'); SIM.applyBoon(S, q[0], true, +q[1] || 1); });
@@ -141,7 +145,17 @@ SIM.addFoe = function (S, f) {
   b.createFixture(PL.Circle(d.r), { density: d.density, friction: 0.8, restitution: 0.1 });
   const hp0 = f.t === 'tollmaw' && !S.level.boss ? 200 : d.hp; // the weekly Tollmaw fights alone, without his gatehouse phases
   const u = { kind: 'foe', t: f.t, r: d.r, hp: hp0, max: hp0, id: S.bodies.length, face: f.face || -1, home: { x: f.x, y: f.y }, phase: f.t === 'tollmaw' && S.level.boss ? 1 : 0 };
-  b.setUserData(u); S.bodies.push(b); S.foes.push(b); return b;
+  b.setUserData(u); S.bodies.push(b); S.foes.push(b);
+  if (f.rope) S.ropeQ.push([b, f.rope]); // tied on once every piece is in
+  return b;
+};
+// a Rope Goblin hangs from whatever piece is at the rope's top end (or the sky hook of the ground if none)
+SIM.tieRopes = function (S) {
+  S.ropeQ.forEach(([b, a]) => { const u = b.getUserData(); let best = null, bd = 0.9;
+    S.pieces.forEach((o) => { const q = o.getPosition(), ou = o.getUserData(); const d = Math.max(Math.abs(q.x - a.x) - ou.hw, 0) + Math.max(Math.abs(q.y - a.y) - ou.hh, 0); if (d < bd) { bd = d; best = o; } });
+    const ab = best || S.ground; const len = Math.hypot(b.getPosition().x - a.x, b.getPosition().y - a.y);
+    u.ropeJ = S.world.createJoint(PL.RopeJoint({ maxLength: len, localAnchorA: V2(0, u.r * 0.8), localAnchorB: ab.getLocalPoint(V2(a.x, a.y)) }, b, ab)); u.ropeB = ab; u.ropeL = ab.getLocalPoint(V2(a.x, a.y)); u.swing = true; });
+  S.ropeQ.length = 0;
 };
 
 // a rope bridge: a chain of short planks pinned to the ground body at both ends
@@ -174,7 +188,8 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     if (S.boon.collapse && u.kind === 'foe' && other && other.kind === 'piece') k *= 2;
     if (u.m === 'moss') k *= (other && other.kind === 'hero' && other.type === 'cobble') ? 12 : 0.3;
     if (u.m === 'ice' && other && other.kind === 'hero') k *= 1.3;
-    if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp') ? 1.25 : 0.9;
+    if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp' || u.t === 'ropegob') ? 1.25 : 0.9;
+    if (u.t === 'ogre' && other && other.kind === 'hero' && pt) { const q = body.getPosition(); if ((pt.x - q.x) * u.face > -0.15 * u.r && pt.y < q.y + u.r * 0.45) { k *= other.type === 'cobble' || other.type === 'shellby' ? 0.5 : 0.25; u.blockT = S.t; if (m > 2) S.events.push({ e: 'block', x: pt.x, y: pt.y }); } } // the door shield takes a front hit
     if (S.boon.heavy && other && other.kind === 'hero') k *= 1.1 + 0.2 * Math.min(3, S.boon.heavy); // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
     u.hp -= k; if (u.kind === 'foe' && k > 1.5) u.ouchT = S.t;
     if (k > 1.5) S.events.push({ e: 'hit', x: pt ? pt.x : body.getPosition().x, y: pt ? pt.y : body.getPosition().y, m: u.m || 'foe', k, foe: u.kind === 'foe' ? u.t : null });
@@ -253,6 +268,9 @@ SIM.launchVel = function (pull) { // pull = vector from rest point to pouch (poi
 };
 SIM.launch = function (S, vel) {
   S.launchT = S.t;
+  S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'shaman' || !S.used) return; const p = b.getPosition(); let n = 0; // the Toadstool Shaman patches up his friends between flings
+    S.foes.forEach((o) => { const ou = o.getUserData(); if (ou.dead || ou.hp >= ou.max) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) > 4.5) return; ou.hp = Math.min(ou.max, ou.hp + ou.max * 0.35); ou.healT = S.t; n++; S.events.push({ e: 'heal', x: q.x, y: q.y, by: o === b }); });
+    if (n) { u.castT = S.t; S.events.push({ e: 'cast', x: p.x, y: p.y, n }); } });
   const type = S.queue.shift(); if (!type) return null;
   const h = SIM.spawnHero(S, type, SIM.SLING.x, SIM.SLING.y, { x: vel.x * S.speedK, y: vel.y * S.speedK });
   S.used++; S.shotTypes.push(type); S.abilityUsed = false; S.shotT = S.t; S.state = 'fly';
@@ -374,6 +392,7 @@ SIM.step = function (S, dt) {
     if (u.hp <= 0) SIM.kill(S, b, u);
   });
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.rise > 0) u.rise = Math.max(0, u.rise - dt * 1.6); });
+  S.foes.forEach((b) => { const u = b.getUserData(); if (!u.ropeJ) return; const bu = u.ropeB.getUserData(); if (u.dead || (bu && (bu.dead || bu.fire > 0.4)) || u.soot) { if (!(bu && bu.dead) && !u.dead) S.world.destroyJoint(u.ropeJ); u.ropeJ = null; u.swing = false; if (!u.dead) { const q = b.getPosition(); S.events.push({ e: 'snap', x: q.x, y: q.y }); } } });
   // foes that fall off the edge of the world or sit in the river count as out
   S.foes.forEach((b) => { const u = b.getUserData(); if (!u.dead && b.getPosition().y < -3) SIM.kill(S, b, u); });
   if (S.crown && S.crown.getPosition().y < -3) { S.world.destroyBody(S.crown); S.bodies = S.bodies.filter((b) => b !== S.crown); S.crown = null; }
@@ -396,7 +415,7 @@ SIM.step = function (S, dt) {
 };
 SIM.quiet = function (S) {
   if (S.seeds.length || S.t < S.grace + 0.5 || S.later.some((q) => q[5] === 'dig')) return false;
-  let moving = 0; S.bodies.forEach((b) => { if (b.getType() === 'dynamic' && b.isAwake() && !b.getUserData().wet) { const v = b.getLinearVelocity(); if (Math.hypot(v.x, v.y) > 0.25 || Math.abs(b.getAngularVelocity()) > 0.4) moving++; } });
+  let moving = 0; S.bodies.forEach((b) => { if (b.getType() === 'dynamic' && b.isAwake() && !b.getUserData().wet && !b.getUserData().swing) { const v = b.getLinearVelocity(); if (Math.hypot(v.x, v.y) > 0.25 || Math.abs(b.getAngularVelocity()) > 0.4) moving++; } });
   const burning = S.pieces.some((b) => b.getUserData().fire);
   return !moving && !burning;
 };
