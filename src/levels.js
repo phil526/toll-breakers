@@ -286,7 +286,48 @@ const LEVELS = (function () {
     t = raft(o, 28.6, 4.6, { lily: true, amp: 0.05, ph: 1.1 }); let y = hut(o, 28.6, t); F(o, 'shaman', 28.6, t + 0.45); F(o, 'imp', 28.6, y + 0.4, B);
     t = raft(o, 34.2, 4.0, { lily: true, amp: 0.05, ph: 2.4 }); keg(o, 33.4, t); F(o, 'mossback', 34.9, t + 0.62, B);
     wend[17] = fin(o, 'Frogspawn Pond', ['lily', 'cobble', 'shellby', 'wick', 'puff'], { area: 5, riverFrom: 9, secret: true, goal: { k: 'washed', n: 3 }, tip: 'A SECRET BRIDGE! EVERY FOE IS IN A BUBBLE, BUT BUBBLES DON\'T STOP THE BOG' }); }
-  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 ? 1 : 3; } });
+  // ---------- COGWHEEL MILL (area 6): spinning gears, sliding shelves, pulley lifts, the Tinker King in his walking barrel ----------
+  const gear = (o, x, y, r, w) => { o.gears = o.gears || []; o.gears.push({ x, y, r, w }); };
+  const mover = (o, x, y, w, ax, per, ph) => { o.rafts = o.rafts || []; o.rafts.push({ x, y, w, h: 0.3, ax, amp: 0, tilt: 0, per: per || 4, ph: ph || 0, mover: true }); return y + 0.15; };
+  const lift = (o, x1, x2, y, top, w) => { o.lifts = o.lifts || []; o.lifts.push({ x1, x2, y, top, w: w || 1.8 }); return y + 0.14; };
+  { const o = L(); // 7-1 Millwheel Yard: two big gears turn between the huts; whatever lands on them gets flung
+    const d = deck(o, 29, 14, 1.2);
+    let y = hut(o, 24, d); F(o, 'goblin', 24, d + 0.45); F(o, 'imp', 24, y + 0.4);
+    gear(o, 26.9, d + 0.9, 0.85, 1.4);
+    y = hut(o, 29.8, d, 'stone'); F(o, 'goblin', 29.8, d + 0.45); y = hut(o, 29.8, y); F(o, 'goblin', 29.8, y + 0.45);
+    gear(o, 32.7, d + 0.9, 0.85, -1.4);
+    y = blocks(o, 35, d, 2); F(o, 'mossback', 35, y + 0.62);
+    wend[8] = fin(o, 'Millwheel Yard', ['bristle', 'cobble', 'wick', 'burrow', 'puff'], { area: 6, goal: { k: 'spare', n: 1 }, tip: 'THE GEARS SPIN: ANYTHING THAT LANDS ON ONE GETS FLUNG' }); }
+  { const o = L(); // 7-2 Sliding Shelves: goblins ride planks that slide side to side
+    const d = deck(o, 30.5, 18, 1.2);
+    let y = hut(o, 24, d); F(o, 'goblin', 24, d + 0.45);
+    let t = mover(o, 29.5, d + 3.4, 3.4, 1.2, 4.2); F(o, 'goblin', 29.5, t + 0.45);
+    t = mover(o, 31.5, d + 1.0, 3.4, -1.2, 4.2); F(o, 'imp', 31.5, t + 0.4);
+    y = hut(o, 36.6, d, 'stone'); F(o, 'mossback', 36.6, d + 0.62); F(o, 'goblin', 36.6, y + 0.45);
+    wend[9] = fin(o, 'Sliding Shelves', ['lily', 'bristle', 'thistle', 'cobble', 'wick'], { area: 6, goal: { k: 'spare', n: 1 }, tip: 'THE SHELVES SLIDE: TIME YOUR FLING. LILY\'S TONGUE PULLS FOES RIGHT OFF THEM' }); }
+  { const o = L(); // 7-3 The Pulley Lift: drop something on one platform and the other shoots up
+    const d = deck(o, 30.5, 17, 1.2);
+    let y = hut(o, 24, d); F(o, 'goblin', 24, d + 0.45);
+    P(o, 'tall', 29, d + 1.5, 'stone'); P(o, 'tall', 31, d + 1.5, 'stone'); P(o, 'long', 30, d + 3.18, 'stone'); F(o, 'imp', 29.2, d + 3.36 + 0.4); F(o, 'imp', 30.8, d + 3.36 + 0.4);
+    const t = lift(o, 26.6, 33.4, d + 0.6, d + 4.2, 1.8); F(o, 'goblin', 26.6, t + 0.45); F(o, 'goblin', 33.4, t + 0.45);
+    ogreHut(o, 37.4, d, 'stone');
+    wend[10] = fin(o, 'The Pulley Lift', ['cobble', 'shellby', 'bristle', 'wick', 'burrow', 'lily'], { area: 6, goal: { k: 'spare', n: 1 }, tip: 'LAND A HEAVY HERO ON ONE LIFT AND THE OTHER ONE FLINGS ITS GOBLIN UP' }); }
+  { const o = L(); // 7-4 the Tinker King's workshop
+    const d = deck(o, 34, 22, 1.8);
+    let y = hut(o, 25.4, d); F(o, 'goblin', 25.4, d + 0.45); F(o, 'imp', 25.4, y + 0.4);
+    gear(o, 28.6, d + 0.9, 0.85, 1.5);
+    o.ground.push({ x: 34.4, y: d + 1.2, w: 5.6, h: 2.4, look: 'stone' }); const top = d + 2.4;
+    F(o, 'tinker', 34.4, top + 1.26);
+    F(o, 'goblin', 30.6, d + 0.45);
+    y = hut(o, 38.8, d); F(o, 'goblin', 38.8, d + 0.45);
+    y = hut(o, 41.4, d); F(o, 'troll', 41.4, y + 0.95);
+    const re1 = L(); P(re1, 'post', 32.2, top + 0.95); P(re1, 'post', 36.6, top + 0.95); P(re1, 'long', 34.4, top + 2.08);
+    const re2 = L(); P(re2, 'pillar', 32.2, top + 0.75, 'stone'); P(re2, 'pillar', 36.6, top + 0.75, 'stone'); P(re2, 'slab', 33.2, top + 1.75, 'stone'); P(re2, 'slab', 35.6, top + 1.75, 'stone');
+    wend[11] = fin(o, 'The Tinker King', ['cobble', 'bristle', 'wick', 'shellby', 'lily', 'burrow'], { area: 6, boss: true, bossName: 'THE TINKER KING', bossHome: { x: 34.4, y: top + 1.26 }, walk: 1.3,
+      rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble', 'puff'], ['shellby', 'thistle']], goal: { k: 'spare', n: 1 },
+      phaseText: [['THE TINKER KING GETS BACK UP!', 'HE WINDS HIS BARREL UP: HE WALKS FASTER NOW'], ['THE TINKER KING AT FULL STEAM!', 'HE STOMPS UP AND DOWN FASTER THAN EVER']],
+      tip: 'THE TINKER KING WALKS UP AND DOWN IN HIS BARREL. TIME YOUR FLING' }); }
+  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 ? 1 : lv.area === 6 ? 0 : 3; } });
   out.wend = wend;
   out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;
