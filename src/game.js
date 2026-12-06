@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.6';
+const VERSION = 'v3.7';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -418,6 +418,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (canAim()) { PTR.down = true; PTR.id = e.pointerId; cv.setPointerCapture(e.pointerId); G.aim.drag = true; const w = S2W(x, y); G.aim.sx = w[0]; G.aim.sy = w[1]; G.aim.pull = { x: 0, y: 0 }; }
 });
 cv.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && G.scene === 'play' && !PTR.down) G.hoverHero = heroAtScreen(e.clientX, e.clientY);
   if (!PTR.down || e.pointerId !== PTR.id || !G.aim.drag) return;
   const w = S2W(e.clientX, e.clientY); let px = (w[0] - G.aim.sx) * 1.15, py = (w[1] - G.aim.sy) * 1.15; const l = Math.hypot(px, py), m = SIM.SLING.maxPull;
   if (l > m) { px *= m / l; py *= m / l; }
@@ -695,6 +696,7 @@ function drawWorld() {
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
     ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); });
+  ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
   drawRock(z);
   // heroes in flight
   S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
@@ -791,7 +793,7 @@ function drawHUD() {
   if (S.combo > 1 && S.t - S.lastKO < 2 && !G.result) outlinedText('COMBO x' + S.combo, W / 2, 34 * u, 24 * u * (1 + Math.max(0, 0.25 - (S.t - S.lastKO)) * 1.2), '#f5c542');
   if (G.warnT > 0 && !G.result) { ctx.globalAlpha = Math.min(1, G.warnT); outlinedText('HURRY! THE GOBLINS ARE PATCHING THE FORT', W / 2, H * 0.2, 17 * u, '#fff1d6'); ctx.globalAlpha = 1; }
   if (G.stamp && SPR.stamp_tb) { G.stamp.t += 1 / 60; const k = G.stamp.t; if (k > 2.2) G.stamp = null; else { const im = SPR.stamp_tb; const sc = k < 0.18 ? 2.4 - k / 0.18 * 1.4 : 1; const w = Math.min(W * 0.5, 360 * u) * sc, h = w * im.height / im.width; ctx.save(); ctx.globalAlpha = k > 1.7 ? (2.2 - k) * 2 : Math.min(1, k * 8); ctx.translate(W / 2, H * 0.36); ctx.rotate(-0.12); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); ctx.globalAlpha = 1; } }
-  drawBoonRow(u); drawTrickPop(u);
+  drawBossBar(u); drawHeroTips(u); drawBoonRow(u); drawTrickPop(u);
   if (G.boonPick && !G.result) drawBoonPick(u);
   if (G.result) drawResult(u);
   if (G.paused) { ctx.fillStyle = 'rgba(40,16,40,0.45)'; ctx.fillRect(0, 0, W, H); drawMenu(G.menu, W / 2, H * 0.3, u, 'RESTING ON THE BANK'); }
@@ -975,7 +977,7 @@ function drawTeam() {
     text(SIM.HERO[ty].name, x, cy + 60 * u, 14 * u); const lvU = SAVE.up[ty] || 0; if (lvU && SPR['medal_' + lvU]) { const im = SPR['medal_' + lvU]; const h = 30 * u; ctx.drawImage(im, x + slot * 0.2, cy - 88 * u, h * im.width / im.height, h); }
     text('▲', x, cy - 112 * u, 16 * u, '#fff1d6'); text('▼', x, cy + 110 * u, 16 * u, '#fff1d6');
     G.buttons.push({ id: 'slot' + k, x: x - slot * 0.44, y: cy - 95 * u, w: slot * 0.88, h: 190 * u, fn: () => { G.teamSel = k; teamCycle(k, 1); } }); });
-  text(SIM.HERO[G.team[Math.min(G.teamSel, n - 1)]].power, W / 2, cy + 140 * u, 15 * u, '#fff1d6');
+  { const tt = heroTip(G.team[Math.min(G.teamSel, n - 1)]); text(tt[0], W / 2, cy + 132 * u, 15 * u, '#fff1d6', 'center', '800', W - 30); if (tt[1]) text(tt[1], W / 2, cy + 152 * u, 13 * u, '#f3e2c0', 'center', '700', W - 30); }
   const bw = 220 * u, bh = 50 * u, by = H - bh - 26 * u;
   plaque(W / 2 + 10 * u, by, bw, bh, { sel: G.teamSel === n }); text('SET OFF!', W / 2 + 10 * u + bw / 2, by + bh / 2, 20 * u); G.buttons.push({ id: 'go', x: W / 2 + 10 * u, y: by, w: bw, h: bh, fn: () => { G.teamSel = n; teamPress('a'); } });
   plaque(W / 2 - 10 * u - bw, by, bw, bh); text('SUGGESTED TEAM', W / 2 - 10 * u - bw / 2, by + bh / 2, 15 * u); G.buttons.push({ id: 'sug', x: W / 2 - 10 * u - bw, y: by, w: bw, h: bh, fn: () => teamPress('x') });
