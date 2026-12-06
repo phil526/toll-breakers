@@ -9,6 +9,7 @@ function v4Pose(S, u) {
   if (u.t === 'ogre' && u.blockT != null && S.t - u.blockT < 0.7) return 'block';
   if (u.t === 'shaman' && u.castT != null && S.t - u.castT < 1.4) return 'heal';
   if (u.t === 'ropegob' && u.ropeJ) return 'swing';
+  if (u.t === 'boghag' && u.castT != null && S.t - u.castT < 1.2) return 'cast';
   return null;
 }
 function drawFoeRope(b, u, z) { // the painted rope from the beam down to the goblin's hands
@@ -28,6 +29,11 @@ function v4Events(e) {
   if (e.e === 'icicle') { sfx('ice', e.x); return true; }
   if (e.e === 'slid') { sfx('whoosh', e.x); popText(e.x, e.y + 1, 'SLID AWAY!', false); return true; }
   if (e.e === 'freeze') { sfx('ice', e.x); sfx('ice', e.x + 2); G.shake = Math.min(1, G.shake + 0.5); G.freezeT = G.t; for (let n = 0; n < 14; n++) addFx({ k: 'chip', im: 'fx_chip_ice_' + (n % 3), x: e.x + (Math.random() - 0.5) * 8, y: e.y + Math.random() * 3, vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 4, life: 1.0, s: 0.22, vr: (Math.random() - 0.5) * 8, g: true }); return true; }
+  if (e.e === 'bubble') { sfx('seed', e.x); addFx({ k: 'bubgrow', x: e.fx, y: e.fy, tx: e.x, ty: e.y, r: e.r, life: 0.5 }); return true; }
+  if (e.e === 'hagcast') { sfx('chime'); popText(e.x, e.y + 1.6, e.n > 1 ? 'BUBBLES FOR ' + e.n + '!' : 'A BUBBLE SHIELD!', true); return true; }
+  if (e.e === 'pop') { sfx('poof', e.x); popText(e.x, e.y + e.r + 0.5, 'POP!', false); for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2; addFx({ k: 'drop', x: e.x + Math.cos(a) * e.r, y: e.y + Math.sin(a) * e.r, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3 + 1, life: 0.5, s: 0.12 }); } return true; }
+  if (e.e === 'sink') { sfx('splash', e.x); return true; }
+  if (e.e === 'mud') { sfx('land', e.x); for (let n = 0; n < 5; n++) addFx({ k: 'chip', im: 'fx_mud_' + (n % 3), col: '#6b4a2a', x: e.x, y: e.y - 0.3, vx: (Math.random() - 0.5) * 4, vy: 1.5 + Math.random() * 2.5, life: 0.8, s: 0.16 + Math.random() * 0.1, vr: (Math.random() - 0.5) * 8, g: true }); return true; }
   if (e.e === 'snap') { sfx('rope', e.x); popText(e.x, e.y + 1.0, 'SNAP!', false); return true; }
   return false;
 }
@@ -42,3 +48,9 @@ function drawFrost(a, t) {
   if (G.freezeT != null && G.t - G.freezeT < 1.4) { ctx.globalAlpha = 0.5 * (1 - (G.t - G.freezeT) / 1.4); ctx.fillStyle = '#d8ecff'; ctx.fillRect(0, 0, W, H); }
   ctx.restore(); ctx.globalAlpha = 1;
 }
+
+// Bramble Bog: the Bog Hag's bubble shield round a foe (painted bubble; it wobbles), and a bubble growing on its way from her staff
+function drawBubble(u, x, y, z, t) { if (!u.bubble || u.dead) return; const im = SPR.fx_bubble; const r = u.r * z * 1.45 * (1 + Math.sin(t * 4 + u.id) * 0.03);
+  if (im) { ctx.globalAlpha = 0.9; ctx.drawImage(im, x - r, y - r * (1 + Math.cos(t * 4 + u.id) * 0.03), r * 2, r * 2); ctx.globalAlpha = 1; }
+  else { ctx.strokeStyle = 'rgba(190,255,200,0.8)'; ctx.lineWidth = Math.max(2, z * 0.06); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); } }
+function drawBogFx(f, k, z) { if (f.k === 'bubgrow') { const x = lerp(f.x, f.tx, k), y = lerp(f.y, f.ty, k) + Math.sin(k * Math.PI) * 1.2; const [sx, sy] = W2S(x, y); const r = f.r * z * 1.45 * (0.3 + 0.7 * k); const im = SPR.fx_bubble; if (im) { ctx.globalAlpha = 0.8; ctx.drawImage(im, sx - r, sy - r, r * 2, r * 2); ctx.globalAlpha = 1; } return true; } return false; }

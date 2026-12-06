@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.0';
+const VERSION = 'v4.1';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -494,11 +494,11 @@ function drawPaintedGround(lv) {
   G.S.bodies.forEach((b) => { if (b.getType() !== 'static') return; const u = b.getUserData(); if (!u || u.kind !== 'ledge') return; const p = b.getPosition(); const [x0, y0] = W2S(p.x - u.w / 2 - 0.15, p.y + u.h / 2 + 0.12); drawTiledH(u.h > u.w ? SPR.pillar || SPR.platform : SPR.platform, x0, y0, (u.w + 0.3) * z, (u.h + 0.25) * z, 0.08); });
   // rafts
   G.S.rafts.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle());
-    if (SPR.raft) { const w = (u.w + 0.4) * z, h = w * SPR.raft.height / SPR.raft.width; ctx.drawImage(SPR.raft, -w / 2, -u.h / 2 * z - h * 0.18, w, h); }
+    const RI = u.lily && SPR.lilypad ? SPR.lilypad : SPR.raft; if (RI) { const w = (u.w + (u.lily ? 0.8 : 0.4)) * z, h = w * RI.height / RI.width; ctx.drawImage(RI, -w / 2, -u.h / 2 * z - h * (u.lily ? 0.3 : 0.18), w, h); }
     else { ctx.fillStyle = '#7a5232'; ctx.fillRect(-u.w / 2 * z, -u.h / 2 * z, u.w * z, u.h * z); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(-u.w / 2 * z, -u.h / 2 * z, u.w * z, u.h * z); }
     ctx.restore(); });
   // grassy left bank
-  const kh = 3.4 * z, kw = kh * BK.width / BK.height; const [kx, ky] = W2S(11.2 - kw / z, 1.0); // grass line sits ~0.29 of the way down the picture, so this puts the turf at y = 0 where the sling and heroes stand
+  const kh = 3.4 * z, kw = kh * BK.width / BK.height; const [kx, ky] = W2S(11.2 - kw / z, lv.area === 5 && BK !== SPR.bank ? 1.75 : 1.0); // grass line sits ~0.29 of the way down the picture, so this puts the turf at y = 0 where the sling and heroes stand
   ctx.drawImage(BK, kx, ky, kw, kh); if (kx > 0) { ctx.drawImage(BK, kx - kw + 2, ky, kw, kh); }
 }
 
@@ -529,7 +529,7 @@ function drawWeather(lv, z, t) {
   (G.leaves || []).forEach((l, i) => { const [x, y] = W2S(l.x, l.y); drawLeaf(x, y, Math.max(7, z * 0.22), l.r, i); });
   if (a === 1) { const im = SPR.fx_mist; ctx.globalAlpha = 0.35; if (im) { const h = H * 0.3, w = h * im.width / im.height; const ox = -((t * 12 + G.cam.x * z * 0.3) % w); for (let x = ox; x < W; x += w - 1) ctx.drawImage(im, x, H * 0.62 + Math.sin(t * 0.3) * 8, w, h); } else { const g = ctx.createLinearGradient(0, H * 0.6, 0, H); g.addColorStop(0, 'rgba(240,230,250,0)'); g.addColorStop(1, 'rgba(240,230,250,0.6)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.6, W, H * 0.4); } ctx.globalAlpha = 1; }
   drawFrost(a, t);
-  if (a === 2 || a === 3) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const n = a === 2 ? 16 : 24; for (let i = 0; i < n; i++) { const x = (R(i, 4) * W + Math.sin(t * 0.4 + i) * 60 + t * 6) % W, y = H * (0.25 + R(i, 5) * 0.6) + Math.sin(t * 0.9 + i * 2) * 30; const fl = 0.5 + 0.5 * Math.sin(t * (2 + R(i, 6) * 3) + i); const r = Math.max(2, z * 0.07) * (0.6 + fl * 0.6);
+  if (a === 2 || a === 3 || a === 5) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const n = a === 2 ? 16 : 24; for (let i = 0; i < n; i++) { const x = (R(i, 4) * W + Math.sin(t * 0.4 + i) * 60 + t * 6) % W, y = H * (0.25 + R(i, 5) * 0.6) + Math.sin(t * 0.9 + i * 2) * 30; const fl = 0.5 + 0.5 * Math.sin(t * (2 + R(i, 6) * 3) + i); const r = Math.max(2, z * 0.07) * (0.6 + fl * 0.6);
     const im = SPR.fx_firefly; if (im) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.45 + fl * 0.55; const s2 = r * 6.5; ctx.drawImage(im, x - s2 / 2, y - s2 / 2, s2, s2); } else { const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3); g.addColorStop(0, 'rgba(255,230,140,' + (0.5 * fl + 0.2) + ')'); g.addColorStop(1, 'rgba(255,200,80,0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6); } } ctx.restore(); ctx.globalAlpha = 1; }
 }
 function drawLeaf(x, y, s, rot, i) { const im = SPR['fx_leaf_' + (i % 6)]; ctx.save(); ctx.translate(x, y); ctx.rotate(rot); if (im) { const w = s * 2, h = w * im.height / im.width; ctx.drawImage(im, -w / 2, -h / 2, w, h); } else { ctx.fillStyle = ['#d9772f', '#c8582c', '#e3a23a'][i % 3]; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.45, 0, 0, 7); ctx.fill(); } ctx.restore(); }
@@ -630,7 +630,7 @@ function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   if (u.gaspT != null && t - u.gaspT < 0.9) return 'scared';
   if (G.laughT != null && t - G.laughT > i * 0.07 && t - G.laughT < 1.9) return 'laugh';
   const vv = b.getLinearVelocity(); if (Math.abs(b.getAngularVelocity()) > 1.2 || (Math.abs(b.getAngle()) > 0.28 && Math.hypot(vv.x, vv.y) > 0.35)) return 'teeter';
-  if (u.t === 'tollmaw' || u.t === 'frostqueen') { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); }
+  if (u.t === 'tollmaw' || SIM.isBoss(u)) { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); }
   if (u.hp < u.max * 0.5) return u.wet ? 'wet' : null; // hurt: dizzy pose
   { const ap = alivePose(b, u, i, t, aiming); if (ap) return ap; }
   if (aiming && !big) return 'duck';
@@ -709,7 +709,7 @@ function drawWorld() {
   S.foes.forEach((b, i) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); aliveTick(u); const [x, y] = W2S(p.x + (u.dx || 0) + aliveShake(u), p.y);
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
-    drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); });
+    drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); drawBubble(u, x, y, z, t); });
   ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
   drawRock(z);
   // heroes in flight
@@ -728,7 +728,7 @@ function drawWorld() {
   G.fx.forEach((f) => drawFx(f, z));
   drawWeather(lv, z, t);
   // colour grade per area (evening, then night), then the firelight on top
-  const grade = ['rgba(0,0,0,0)', 'rgba(214,190,230,0.22)', 'rgba(120,108,190,0.3)', 'rgba(170,170,235,0.18)', 'rgba(196,222,248,0.2)'][lv.area] || 'rgba(0,0,0,0)'; ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = grade; ctx.fillRect(-20, -20, W + 40, H + 40); ctx.restore();
+  const grade = ['rgba(0,0,0,0)', 'rgba(214,190,230,0.22)', 'rgba(120,108,190,0.3)', 'rgba(170,170,235,0.18)', 'rgba(196,222,248,0.2)', 'rgba(150,190,120,0.16)'][lv.area] || 'rgba(0,0,0,0)'; ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = grade; ctx.fillRect(-20, -20, W + 40, H + 40); ctx.restore();
   // firelight: warm glow round fires, Wick and blasts
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const glow = (x, y, r, a) => { const [sx, sy] = W2S(x, y); const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * z); g.addColorStop(0, 'rgba(255,170,80,' + a + ')'); g.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = g; ctx.fillRect(sx - r * z, sy - r * z, r * z * 2, r * z * 2); };
@@ -754,6 +754,7 @@ function drawFx(f, z) {
   else if (f.k === 'tumble') { ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.globalAlpha = clamp((f.life - f.t) / 0.3, 0, 1); drawFoePose(ctx, f.t2, f.s * z, 'tumble'); ctx.restore(); ctx.globalAlpha = 1; }
   else if (f.k === 'leaf') { ctx.globalAlpha = clamp((f.life - f.t) / 0.4, 0, 1); drawLeaf(x, y, Math.max(6, z * f.s), f.rot, f.v); ctx.globalAlpha = 1; }
   else if (f.k === 'heal') drawHealFx(f, x, y, k, z);
+  else if (f.k === 'bubgrow') drawBogFx(f, k, z);
   else if (f.k === 'mound') { const im = SPR['fx_dust_' + (Math.floor(f.t * 14) % 4)] || SPR.fx_dust_0; if (im) { const w = f.s * z * 1.8, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h * 0.8, w, h); } } // Burrow tunnelling under the fort
   else if (f.k === 'popup') { const R = SIM.HERO.burrow.r * z, up = Math.sin(Math.min(1, k * 1.25) * Math.PI); ctx.save(); ctx.beginPath(); ctx.rect(x - R * 3, y - R * 6, R * 6, R * 6); ctx.clip(); ctx.translate(x, y + R * 2.4 - up * R * 3.2); drawHero(ctx, 'burrow', R, f.t, { cheer: true }); ctx.restore(); } // he pops his head up, then ducks back down
   else if (f.k === 'tongue' && SPR.fx_tongue) { const [tx, ty] = W2S(f.tx, f.ty); const d = Math.hypot(tx - x, ty - y), reach = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65 * 0.9, im = SPR.fx_tongue, h = f.s * z * 1.2; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ty - y, tx - x)); ctx.drawImage(im, 0, -h / 2, Math.max(h, d * reach), h); ctx.restore(); } // Lily's sticky tongue
