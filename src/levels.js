@@ -419,17 +419,18 @@ const LEVELS = (function () {
   { const o = L(); // 10-2 Twin Towers: two tall towers full of archers, a keystone at the foot of the far one
     const t = moat(o, 31, 1.4, 14);
     let y = t; for (let i = 0; i < 3; i++) { y = hut(o, 26.4, y, i ? 'wood' : 'stone'); F(o, i === 2 ? 'archer' : 'goblin', 26.4, y + 0.45); }
-    y = keyst(o, 32.4, t, 3.4); y = blocks(o, 32.4, y, 1, 'stone'); y = hut(o, 32.4, y, 'stone'); F(o, 'goblin', 32.4, y - 1.3 + 0.12); y = hut(o, 32.4, y); F(o, 'archer', 32.4, y + 0.45);
+    blocks(o, 31.4, t, 2, 'stone'); blocks(o, 33.4, t, 2, 'stone'); blocks(o, 32.4, keyst(o, 32.4, t, 3.4), 1, 'stone'); P(o, 'slab', 32.4, t + 2.25, 'stone'); // the far tower stands on a keystone between two stone columns
+    const yf = t + 2.5; y = hut(o, 32.4, yf, 'stone'); F(o, 'goblin', 32.4, yf + 0.45); y = hut(o, 32.4, y); F(o, 'archer', 32.4, y + 0.45);
     F(o, 'goblin', 29.4, t + 0.45); P(o, 'post', 29.4 + 0.9, t + 0.95);
     wend[105] = fin(o, 'Twin Towers', ['bristle', 'cobble', 'puff', 'wick', 'thistle', 'cobble'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'TWO TALL TOWERS. BREAK THE KEYSTONE AT THE FOOT OF THE FAR ONE' }, CT)); }
   { const o = L(); // 10-3 The Great Hall: a battering ram hangs over the hall; a shaman heals the guards
-    const t = moat(o, 32, 1.6, 16);
+    const t = moat(o, 32.5, 1.6, 18);
     let y = wall(o, 25, t, 3); F(o, 'archer', 25, y + 0.45); shamanHut(o, 28.2, t, 'stone');
     P(o, 'tall', 31.4, t + 1.5, 'stone'); P(o, 'tall', 34.6, t + 1.5, 'stone'); P(o, 'long', 33, t + 3.18, 'stone'); F(o, 'troll', 33, t + 0.95); F(o, 'archer', 33, t + 3.81);
     lever(o, 37.4, t, 'log', { px: 33, py: t + 6.6, len: 5.2, side: 1, from: 95 }); y = hut(o, 39.2, t); F(o, 'goblin', 39.2, t + 0.45);
     wend[106] = fin(o, 'The Great Hall', ['wick', 'cobble', 'bristle', 'thistle', 'puff', 'shellby', 'cobble'], Object.assign({ goal: { k: 'spare', n: 1 }, tip: 'BURN THE SHAMAN\'S HUT. THE LEVER AT THE BACK LETS THE BATTERING RAM SWING THROUGH THE HALL' }, CT)); }
   { const o = L(); // 10-4 The Toll King: on top of his keep, archers on the towers either side
-    const t = moat(o, 33, 1.6, 18);
+    const t = moat(o, 33.5, 1.6, 20);
     let y = wall(o, 25.6, t, 4); F(o, 'archer', 25.6, y + 0.45); y = hut(o, 28.4, t, 'stone'); F(o, 'goblin', 28.4, t + 0.45);
     [31.4, 33.4, 35.4].forEach((x) => { P(o, 'pillar', x, t + 0.75, 'stone'); P(o, 'pillar', x, t + 2.25, 'stone'); }); P(o, 'slab', 32.4, t + 3.25, 'stone'); P(o, 'slab', 34.4, t + 3.25, 'stone');
     F(o, 'mossback', 32.4, t + 0.62); F(o, 'goblin', 34.4, t + 0.45); F(o, 'tollking', 33.4, t + 3.5 + 1.4);
