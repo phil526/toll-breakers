@@ -43,8 +43,9 @@ function drawWend() {
   if (im) { const kc = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * kc) / 2, (H - im.height * kc) / 2, im.width * kc, im.height * kc); ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.fillRect(0, 0, W, H);
     const k = Math.min(W / im.width, H / im.height); const w = im.width * k, h = im.height * k; G.wendRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; ctx.drawImage(im, G.wendRect.x, G.wendRect.y, w, h); }
   else { G.wendRect = { x: 0, y: 0, w: W, h: H }; ctx.fillStyle = '#dfe8f2'; ctx.fillRect(0, 0, W, H); }
-  PG.areas.forEach(([name, k]) => { const p = wendPt(k); outlinedText(name, p[0], Math.max(96 * u, p[1] - 86 * u), 14 * u, '#fff1d6'); });
   if (G.wendWalk) { G.wendWalk.t += 1 / 60 / 0.55; if (G.wendWalk.t >= 1) G.wendWalk = null; }
+  const at = G.wendWalk ? (() => { const a = wendPt(G.wendWalk.from - W0), b = wendPt(G.wendWalk.to - W0), e = ease(Math.min(1, G.wendWalk.t)); return [lerp(a[0], b[0], e), lerp(a[1], b[1], e)]; })() : wendPt(G.wendSel - W0);
+  const P = muWendPage(PG, u); P.lead = [at[0], at[1] - 34 * u]; muSky(P); muLight(P); muRoads(P); muLanterns(P); muStuff(P); muSigns(P); muStopsUnder(P); // v4.7 map life (mapui.js)
   Object.keys(PG.pts).forEach((ks) => { const k = +ks, i = W0 + k, p = wendPt(k), lv = LEVELS.wend[k]; const open = wendOpen(i), sel = i === G.wendSel, sec = WEND_SECRET[k] != null, bon = WEND_BONUS[k] != null;
     if (sec && !open) return; // secret bridges only show once found
     const r = (sel ? 26 : 20) * u;
@@ -54,13 +55,15 @@ function drawWend() {
     else if (SPR.sign) { const s = SPR.sign, w = r * 2.3, h = w * s.height / s.width; if (!open) { ctx.globalAlpha = 0.55; ctx.filter = 'grayscale(1)'; } ctx.drawImage(s, p[0] - w / 2, p[1] - h * 0.6, w, h); ctx.filter = 'none'; ctx.globalAlpha = 1;
       if (lv && lv.boss && open && SPR.crown) { const c = SPR.crown, cw = r * 1.3; ctx.drawImage(c, p[0] - cw / 2, p[1] - h * 0.6 - cw * 0.5, cw, cw * c.height / c.width); } }
     if (bon && SPR.chest) { const c = SPR.chest, cw = r * 1.2; ctx.drawImage(c, p[0] + r * 0.7, p[1] - r * 0.2, cw, cw * c.height / c.width); }
-    if (!open) outlinedText('?', p[0], p[1], 18 * u, '#fff8ec');
+    if (!open && !SPR.map_lock) outlinedText('?', p[0], p[1], 18 * u, '#fff8ec');
     const st = SAVE.stars[i] || 0; if (lv) for (let s2 = 0; s2 < 3; s2++) star(ctx, p[0] + (s2 - 1) * 14 * u, p[1] + r + 10 * u, 6 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
     G.buttons.push({ id: 'wnode' + k, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (G.wendWalk) return; if (!open) { sfx('back'); return; } if (G.wendSel === i) wendPress('a'); else { G.wendWalk = { from: G.wendSel, to: i, t: 0 }; G.wendSel = i; sfx('tick'); } } });
   });
   // the team: the lead hero hops along to the chosen spot, two friends behind
-  const at = G.wendWalk ? (() => { const a = wendPt(G.wendWalk.from - W0), b = wendPt(G.wendWalk.to - W0), e = ease(Math.min(1, G.wendWalk.t)); return [lerp(a[0], b[0], e), lerp(a[1], b[1], e)]; })() : wendPt(G.wendSel - W0);
-  ['burrow', 'bristle', 'shellby'].forEach((ty, j) => { const hop = G.wendWalk ? Math.abs(Math.sin(G.t * 10 + j)) * 9 * u : 0; ctx.save(); ctx.translate(at[0] - (j - 1) * 24 * u, at[1] - 34 * u - hop - (j === 1 ? 6 * u : 0)); drawHero(ctx, ty, (j === 1 ? 15 : 13) * u, G.t, { idle: true }); ctx.restore(); });
+  muStopsOver(P);
+  const wdir = G.wendWalk && G.wendWalk.to < G.wendWalk.from ? -1 : 1;
+  ['burrow', 'bristle', 'shellby'].forEach((ty, j) => muHero(ty, at[0] - (j - 1) * 24 * u * wdir, at[1] - 34 * u - (j === 1 ? 6 * u : 0), (j === 1 ? 15 : 13) * u, !!G.wendWalk, j === 1, j, wdir < 0, false));
+  muArrive(P, !!G.wendWalk); muPops(u);
   // top bar and the plaque for the chosen bridge
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: PG.wood }); text(PG.title, W / 2, 16 + 27 * u, 24 * u);
   outlinedText(wendStars() + ' / ' + Object.keys(PG.pts).length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);

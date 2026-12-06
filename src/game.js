@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.6.1';
+const VERSION = 'v4.7';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -339,6 +339,7 @@ function aimHeld(dt) { // keyboard / pad / stick fine aiming
   if (da || dp) { G.aim.pull = null; G.kbAim = true; G.aim.ang = clamp(G.aim.ang + da * 40 * dt, -10, 85); G.aim.pow = clamp(G.aim.pow + dp * 0.6 * dt, 0.25, 1); G.aimMoved = (G.aimMoved || 0) + dt; if (G.aimMoved > 0.12) { G.aimMoved = 0; sfx('stretch'); } }
 }
 function press(btn) {
+  G.lastInput = G.t; // Bristle naps on the map after 12 s with no input (mapui.js)
   if (G.scene === 'title') { if (!G.menu) { titleMenu(); sfx('tick'); if (!MUS.cur) musicPlay('title'); if (!SAVE.seenIntro) { SAVE.seenIntro = true; save(); G.scene = 'intro'; G.introI = 0; G.introT2 = 0; G.menu = null; } return; } return menuPress(btn); }
   if (G.scene === 'intro') { if (btn === 'a' || btn === 'right') { G.introI++; G.introT2 = 0; sfx('tick'); } else if (btn === 'b' || btn === 'start') G.introI = 99; if (G.introI >= INTRO.length) { G.scene = 'title'; titleMenu(); } return; }
   if (G.scene === 'map') return mapPress(btn);
@@ -420,6 +421,7 @@ function titleMenu() { G.menu = ['PLAY', 'THE STORY', soundLabel(), musicLabel()
 const PTR = { down: false, id: null };
 function hitButton(x, y) { for (let i = G.buttons.length - 1; i >= 0; i--) { const b = G.buttons[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b; } return null; }
 cv.addEventListener('pointerdown', (e) => {
+  G.lastInput = G.t;
   audioInit(); if (!MUS.cur && AU.ready) musicPlay(G.S ? (G.S.level.boss ? 'boss' : 'area' + (G.S.level.music != null ? G.S.level.music : G.S.level.area)) : G.scene === 'map' || G.scene === 'wend' ? 'map' : 'title');
   const x = e.clientX, y = e.clientY; const b = hitButton(x, y);
   if (b) { G.pressed = b; b.fn(); return; }
@@ -910,13 +912,14 @@ function drawMap() {
   else { G.mapRect = null; ctx.fillStyle = '#efdcb6'; ctx.fillRect(0, 0, W, H); const R = rng(5); paintDabs(ctx, R, 0, 0, W, H, '#d9bf8f', 300, 60); paintDabs(ctx, R, 0, 0, W, H, '#fff3da', 200, 50); }
   const pts = mapNodes(); const RA = AREAS.slice(0, 4); const n = RA.length; const tM = G.t;
   if (G.mapRect && SPR.map) { if (!G.mapChecked) { G.mapChecked = true; mapUnlockCheck(); if (G.selT == null) { G.selT = G.t; G.selFor = G.mapSel; } } mapWater(tM); mapLandmarks(tM); mapWeather(tM); }
+  const f = G.walk ? lerp(G.walk.from, G.walk.to, ease(Math.min(1, G.walk.t))) : G.mapSel; const lead = mapPoint(pts, clamp(f, 0, pts.length - 1));
+  const P = muRiverPage(pts, u); P.lead = [lead[0], lead[1] - 30 * u]; muSky(P); muLight(P); muRoads(P); muLanterns(P); muStuff(P); // v4.7 map life (mapui.js)
   if (!SPR.map) {
     RA.forEach((A, i) => { ctx.fillStyle = A.hill; ctx.globalAlpha = 0.14; ctx.fillRect(W * (0.02 + i * 0.24), H * 0.18, W * 0.235, H * 0.74); ctx.globalAlpha = 1; });
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(0, pts[0][1] + 40 * u); pts.forEach((p) => ctx.lineTo(p[0], p[1] + 40 * u)); ctx.lineTo(W, pts[pts.length - 1][1] + 40 * u);
     ctx.strokeStyle = INK; ctx.lineWidth = 26 * u; ctx.stroke(); ctx.strokeStyle = '#8fa6c8'; ctx.lineWidth = 20 * u; ctx.stroke();
   }
-  // area names over the first bridge of each area
-  RA.forEach((A, i) => { const p = pts[i * 3 + 1]; if (p) outlinedText(A.name, p[0], Math.max(96 * u, p[1] - 92 * u), 15 * u, '#fff1d6'); });
+  muSigns(P); muStopsUnder(P); // area signposts with stars got, glowing stops, the beacon on the next bridge
   // the road between bridges
   if (!SPR.map) { ctx.setLineDash([8 * u, 10 * u]); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = 'rgba(90,49,40,0.85)'; ctx.lineWidth = 4 * u; ctx.lineCap = 'round'; ctx.stroke(); ctx.setLineDash([]); }
   pts.forEach((p, i) => {
@@ -927,7 +930,7 @@ function drawMap() {
       const a = SPR.sign_broken_l, b = SPR.sign_broken_r, w = r * 1.3; ctx.save(); ctx.translate(p[0] - w * 0.45, p[1]); ctx.rotate(-0.35); ctx.drawImage(a, -w / 2, -w * a.height / a.width / 2, w, w * a.height / a.width); ctx.restore(); ctx.save(); ctx.translate(p[0] + w * 0.5, p[1] + 3 * u); ctx.rotate(0.3); ctx.drawImage(b, -w / 2, -w * b.height / b.width / 2, w, w * b.height / b.width); ctx.restore();
     } else if (SPR.sign) { const im = SPR.sign, w = r * 2.3, h = w * im.height / im.width; if (!open) { ctx.globalAlpha = 0.55; ctx.filter = 'grayscale(1)'; } ctx.drawImage(im, p[0] - w / 2, p[1] - h * 0.6, w, h); ctx.filter = 'none'; ctx.globalAlpha = 1; if (LEVELS[i].boss && open) { const c = SPR.crown; if (c) { const cw = r * 1.3; ctx.drawImage(c, p[0] - cw / 2, p[1] - h * 0.6 - cw * 0.5, cw, cw * c.height / c.width); } } }
     else { blob(ctx, p[0], p[1], r, r, open ? (LEVELS[i].boss ? '#a0452e' : '#b8763d') : '#9a929e', 3); }
-    ctx.restore(); if (!open) outlinedText('?', p[0], p[1], 20 * u, '#fff8ec');
+    ctx.restore(); if (!open && !SPR.map_lock) outlinedText('?', p[0], p[1], 20 * u, '#fff8ec');
     const st = SAVE.stars[i] || 0; for (let s2 = 0; s2 < 3; s2++) star(ctx, p[0] + (s2 - 1) * 16 * u, p[1] + r + 12 * u, 7 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
     if (SAVE.par[i] && SPR.medal_3) { const im = SPR.medal_3, mh = 16 * u; ctx.drawImage(im, p[0] + 26 * u, p[1] + r + 4 * u, mh * im.width / im.height, mh); }
     drawRetaken(p, i, u, r);
@@ -938,15 +941,16 @@ function drawMap() {
     const h = (need ? 46 : 34) * u, w = h * im.width / im.height; ctx.save(); if (!need) { ctx.globalAlpha = 0.55; ctx.translate(x, y); ctx.rotate(-0.4); ctx.drawImage(im, -w / 2, -h / 2, w, h); } else { ctx.drawImage(im, x - w / 2, y - h * 0.75, w, h); } ctx.restore();
     if (need) { star(ctx, x - 14 * u, y + 14 * u, 8 * u, '#f5c542', 1.5); outlinedText(totalStars() + '/' + need, x + 6 * u, y + 15 * u, 13 * u, '#fff8ec', 'left'); } });
   if (G.gateMsg > 0) { G.gateMsg -= 1 / 60; const need = gateFor(G.mapSel + 1); if (need) { plaque(W / 2 - 230 * u, H * 0.2, 460 * u, 58 * u, { inner: '#fff1d6' }); text('THE STAR GATE IS LOCKED', W / 2, H * 0.2 + 20 * u, 17 * u); text('YOU NEED ' + need + ' STARS (YOU HAVE ' + totalStars() + '). WIN MORE STARS ON THE BRIDGES', W / 2, H * 0.2 + 42 * u, 11 * u, '#7a3b3b', 'center', '800', 440 * u); } }
+  muStopsOver(P);
   if (G.mapRect && SPR.map) mapFoes(tM, pts);
   // the heroes walk the road together to the chosen bridge
-  const f = G.walk ? lerp(G.walk.from, G.walk.to, ease(Math.min(1, G.walk.t))) : G.mapSel;
   const team = ['bristle', 'cobble', 'puff', 'wick'].concat((SAVE.stars[5] || 0) > 0 || G.mapSel >= 6 ? ['thistle'] : []);
   const dir = G.walk && G.walk.to < G.walk.from ? -1 : 1;
-  const cheer = G.arriveT != null && G.t - G.arriveT < 1.3; const lead = mapPoint(pts, clamp(f, 0, pts.length - 1));
+  const cheer = G.arriveT != null && G.t - G.arriveT < 1.3;
   team.slice().reverse().forEach((ty, j0) => { const j = team.length - 1 - j0; if (ty === 'thistle' && !G.walk) { // Thistle circles over the team while it waits
       const a = G.t * 1.4; ctx.save(); ctx.translate(lead[0] + Math.cos(a) * 46 * u, lead[1] - 78 * u + Math.sin(a) * 12 * u); if (-Math.sin(a) < 0) ctx.scale(-1, 1); drawHero(ctx, ty, 12 * u, G.t, { fly: true }); ctx.restore(); return; }
-    const q = mapPoint(pts, clamp(f - dir * j * 0.16, 0, pts.length - 1)); const hop = G.walk ? Math.abs(Math.sin(G.t * 10 + j)) * 10 * u : cheer ? Math.abs(Math.sin((G.t - G.arriveT) * 9 + j)) * 8 * u : 0; ctx.save(); ctx.translate(q[0] - dir * j * 4 * u, q[1] - 30 * u - hop); if (dir < 0) ctx.scale(-1, 1); drawHero(ctx, ty, (j ? 13 : 16) * u, G.t + j * 0.3, { idle: true, cheer: cheer && j % 2 === 0 }); ctx.restore(); });
+    const q = mapPoint(pts, clamp(f - dir * j * 0.16, 0, pts.length - 1)); const hop = cheer && !G.walk ? Math.abs(Math.sin((G.t - G.arriveT) * 9 + j)) * 8 * u : 0; muHero(ty, q[0] - dir * j * 4 * u, q[1] - 30 * u - hop, (j ? 13 : 16) * u, !!G.walk, j === 0, j, dir < 0, cheer && j % 2 === 0); });
+  muArrive(P, !!G.walk); muPops(u);
   if (G.mapRect && SPR.map) { mapGeese(tM); mapFrame(tM); mapUnlockDraw(u, pts); mapStarsDraw(u); mapPreview(u, pts); }
   // top bar: title, acorns, back
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: '#6b3f2a' }); text('THE RIVER WEND', W / 2, 16 + 27 * u, 24 * u);
@@ -1095,8 +1099,8 @@ function frame(now) {
 function render() {
   G.buttons = []; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (G.scene === 'title') { drawTitle(); filmPass(); return; }
-  if (G.scene === 'map') { drawMap(); filmPass(); return; }
-  if (G.scene === 'wend') { drawWend(); filmPass(); return; }
+  if (G.scene === 'map') { muTick(); const sh = muShakeBegin(); drawMap(); if (sh) ctx.restore(); filmPass(); return; }
+  if (G.scene === 'wend') { muTick(); const sh = muShakeBegin(); drawWend(); if (sh) ctx.restore(); filmPass(); return; }
   if (G.scene === 'quick') { drawQuick(); filmPass(); return; }
   if (G.scene === 'intro') { drawIntro(); filmPass(); return; }
   if (G.scene === 'team') { drawTeam(); filmPass(); return; }
