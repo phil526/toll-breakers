@@ -247,7 +247,46 @@ const LEVELS = (function () {
     keg(o, 26.6, d); keg(o, 26.6, d + 0.8); y = hut(o, 29, d, 'ice'); F(o, 'ropegob', 29, d + 0.45); P(o, 'chest', 30.9, d + 0.29, 'chest');
     ogreHut(o, 33.4, d, 'ice');
     wend[18] = fin(o, 'Smugglers\' Icehouse', ['wick', 'burrow', 'shellby', 'lily'], { area: 4, icy: true, bonus: true, goal: { k: 'kegs' }, tip: 'A BONUS FORT FULL OF POWDER KEGS. DOUBLE ACORNS' }); }
-  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = 3; } });
+  // ---------- BRAMBLE BOG (area 5): mud that bogs heroes down, lily-pad forts that sink, the Bog Hag's bubble shields ----------
+  const B = { bubble: true };
+  { const o = L(); // 6-1 Bramble Ford: a muddy road, two goblins already in bubbles
+    const d = deck(o, 28.5, 13, 1.2);
+    let y = hut(o, 24.4, d); F(o, 'goblin', 24.4, d + 0.45, B); y = hut(o, 24.4, y); F(o, 'imp', 24.4, y + 0.4);
+    y = blocks(o, 28, d, 2, 'stone'); F(o, 'goblin', 28, y + 0.45);
+    y = hut(o, 31.6, d, 'wood'); F(o, 'mossback', 31.6, d + 0.62); F(o, 'goblin', 31.6, y + 0.45, B);
+    wend[4] = fin(o, 'Bramble Ford', ['lily', 'bristle', 'cobble', 'wick', 'shellby'], { area: 5, mud: true, goal: { k: 'spare', n: 1 }, tip: 'MUD SLOWS YOUR HEROES DOWN. A BUBBLE TAKES THE FIRST HIT: POP IT, THEN HIT AGAIN' }); }
+  { const o = L(); // 6-2 Lily Pad Landing: forts on lily pads over the bog pool; every hero that lands on a pad sinks it a bit more
+    let t = raft(o, 22.6, 4.2, { lily: true, amp: 0.06 }); let y = hut(o, 22.6, t); F(o, 'goblin', 22.6, t + 0.45); F(o, 'imp', 22.6, y + 0.4);
+    t = raft(o, 28.4, 4.6, { lily: true, amp: 0.06, ph: 1.7 }); y = hut(o, 28.4, t, 'stone'); F(o, 'goblin', 28.4, t + 0.45, B); y = hut(o, 28.4, y); F(o, 'goblin', 28.4, y + 0.45);
+    t = raft(o, 34.2, 4.2, { lily: true, amp: 0.06, ph: 0.6 }); y = blocks(o, 33.4, t, 2); F(o, 'imp', 33.4, y + 0.4); F(o, 'mossback', 35.1, t + 0.62);
+    wend[5] = fin(o, 'Lily Pad Landing', ['cobble', 'lily', 'shellby', 'bristle', 'puff'], { area: 5, riverFrom: 9, goal: { k: 'washed', n: 2 }, tip: 'LILY PADS SINK A LITTLE EACH TIME A HERO LANDS ON ONE. SINK THEM AND THE FOES GO IN THE BOG' }); }
+  { const o = L(); // 6-3 Toadstool Thicket: mud, a shaman, a swinging goblin and a bubbled ogre
+    const d = deck(o, 30.5, 17, 1.4);
+    shamanHut(o, 24.2, d);
+    swingGate(o, 28.6, d, 'imp');
+    const y = ogreHut(o, 33.6, d, 'stone'); F(o, 'goblin', 34.2, y + 0.45, B);
+    o.foes.forEach((f) => { if (f.t === 'ogre') f.bubble = true; });
+    wend[6] = fin(o, 'Toadstool Thicket', ['shellby', 'wick', 'lily', 'burrow', 'cobble', 'bristle'], { area: 5, mud: true, goal: { k: 'spare', n: 1 }, tip: 'THE OGRE IS IN A BUBBLE: POP IT, THEN HIT HIM FROM ABOVE' }); }
+  { const o = L(); // 6-4 the Bog Hag's hut on stilts
+    const d = deck(o, 34, 22, 1.8);
+    let y = hut(o, 25.4, d); F(o, 'goblin', 25.4, d + 0.45); F(o, 'imp', 25.4, y + 0.4);
+    y = blocks(o, 29.2, d, 2, 'stone'); F(o, 'goblin', 29.2, y + 0.45);
+    [32.4, 34.4, 36.4].forEach((x) => { P(o, 'tall', x, d + 1.5, 'stone'); }); P(o, 'long', 34.4, d + 3.18, 'stone');
+    F(o, 'mossback', 33.4, d + 0.62); F(o, 'goblin', 35.4, d + 0.45);
+    F(o, 'boghag', 34.4, d + 3.36 + 1.3);
+    y = hut(o, 40, d, 'stone'); F(o, 'troll', 40, y + 0.95);
+    const re1 = L(); [32.4, 36.4].forEach((x) => P(re1, 'post', x, d + 0.95)); P(re1, 'long', 34.4, d + 2.08);
+    const re2 = L(); [32.4, 36.4].forEach((x) => P(re2, 'pillar', x, d + 0.75, 'stone')); P(re2, 'slab', 33.4, d + 1.75, 'stone'); P(re2, 'slab', 35.4, d + 1.75, 'stone');
+    wend[7] = fin(o, 'The Bog Hag', ['cobble', 'lily', 'wick', 'shellby', 'burrow', 'bristle'], { area: 5, mud: true, boss: true, bossName: 'THE BOG HAG', bossHome: { x: 34.4, y: d + 3.36 + 1.3 },
+      rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble', 'puff'], ['shellby', 'bristle']], goal: { k: 'spare', n: 1 },
+      phaseText: [['THE BOG HAG GETS BACK UP!', 'NOW SHE BUBBLES TWO OF HER LADS BEFORE EVERY FLING'], ['THE BOG HAG BUBBLES HERSELF!', 'POP HER BUBBLE, THEN HIT HER AGAIN QUICK']],
+      tip: 'BEFORE EVERY FLING THE BOG HAG BLOWS A BUBBLE ROUND ONE OF HER LADS. A BUBBLE TAKES ONE HIT' }); }
+  { const o = L(); // secret: Frogspawn Pond (3-star Lily Pad Landing)
+    let t = raft(o, 23, 4.0, { lily: true, amp: 0.05 }); F(o, 'goblin', 22.2, t + 0.45, B); F(o, 'goblin', 23.8, t + 0.45, B);
+    t = raft(o, 28.6, 4.6, { lily: true, amp: 0.05, ph: 1.1 }); let y = hut(o, 28.6, t); F(o, 'shaman', 28.6, t + 0.45); F(o, 'imp', 28.6, y + 0.4, B);
+    t = raft(o, 34.2, 4.0, { lily: true, amp: 0.05, ph: 2.4 }); keg(o, 33.4, t); F(o, 'mossback', 34.9, t + 0.62, B);
+    wend[17] = fin(o, 'Frogspawn Pond', ['lily', 'cobble', 'shellby', 'wick', 'puff'], { area: 5, riverFrom: 9, secret: true, goal: { k: 'washed', n: 3 }, tip: 'A SECRET BRIDGE! EVERY FOE IS IN A BUBBLE, BUT BUBBLES DON\'T STOP THE BOG' }); }
+  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 ? 1 : 3; } });
   out.wend = wend;
   out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;

@@ -33,6 +33,7 @@ SIM.FOE = {
   ropegob:  { r: 0.42, density: 0.9, hp: 10, score: 6000 },  // Rope Goblin: swings on a rope tied to a tower
   shaman:   { r: 0.45, density: 0.9, hp: 16, score: 7000 },  // Toadstool Shaman: heals the foes near him before each fling
   frostqueen: { r: 1.35, density: 1.0, hp: 260, score: 25000, boss: true }, // Frostfen's boss: gets back up twice; the second time she freezes every wooden piece into ice
+  boghag:   { r: 1.3, density: 1.0, hp: 240, score: 25000, boss: true }, // Bramble Bog's boss: blows bubble shields round her lads before each fling (one more each phase; herself too in phase 3)
 };
 // ---- heroes ----
 SIM.HERO = {
@@ -87,7 +88,7 @@ SIM.create = function (level, opts) {
   (level.rafts || []).forEach((r, i) => {
     const b = W.createBody({ type: 'kinematic', position: V2(r.x, r.y) });
     b.createFixture(PL.Box(r.w / 2, r.h / 2), { friction: 0.95 });
-    b.setUserData({ kind: 'raft', w: r.w, h: r.h, x0: r.x, y0: r.y, amp: r.amp || 0.12, per: r.per || 3.2, ph: r.ph != null ? r.ph : i * 1.3, tilt: r.tilt || 0.025 });
+    b.setUserData({ kind: 'raft', w: r.w, h: r.h, x0: r.x, y0: r.y, amp: r.amp || 0.12, per: r.per || 3.2, ph: r.ph != null ? r.ph : i * 1.3, tilt: r.tilt || 0.025, lily: !!r.lily, sinkTo: 0, sunk: 0, id: i });
     S.rafts.push(b);
   });
   // static rocks / ledges the level asks for
@@ -118,6 +119,8 @@ SIM.create = function (level, opts) {
       const h = ua.kind === 'hero' ? ua : ub, o = ua.kind === 'hero' ? ub : ua;
       if (h.type === 'wick' && o.burns) o.fire = Math.max(o.fire || 0, 0.01); // Wick lights what it touches
       if (h.dig && h.digT == null && o) { const hb1 = ua.kind === 'hero' ? a : b; const q1 = hb1.getPosition(); h.digT = S.t; h.digX = q1.x; h.digY = q1.y; } // Burrow digs in where he lands
+      if (o && o.kind === 'raft' && o.lily && !(h.pads || (h.pads = [])).includes(o.id)) { h.pads.push(o.id); o.sinkTo = Math.min(1.3, o.sinkTo + (h.type === 'cobble' || h.type === 'shellby' ? 0.55 : 0.32)); S.events.push({ e: 'sink', x: o.x0, y: o.y0 }); }
+      if (S.level.mud && o && (o.kind === 'ground' || o.kind === 'ledge') && !h.mudded) { h.mudded = true; const hb2 = ua.kind === 'hero' ? a : b; hb2.setLinearDamping(3.2); hb2.setAngularDamping(3); const q2 = hb2.getPosition(); S.events.push({ e: 'mud', x: q2.x, y: q2.y }); } // Bramble Bog: heroes bog down in the mud
       if (!h.hitT) { h.hitT = S.t; const hb0 = ua.kind === 'hero' ? a : b; h.hitX = hb0.getPosition().x; if (o && (o.kind === 'ground' || o.kind === 'ledge' || o.kind === 'raft') && m > 1.5) h.bank = true; }
       if (h.burst && !h.bursted) { h.bursted = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'flare']); }
       if (h.quake && !h.quaked && m > 2) { h.quaked = true; const hb = ua.kind === 'hero' ? a : b; const q = hb.getPosition(); S.blasts = S.blasts || []; S.blasts.push([q.x, q.y, 'quake', h.quake[0], h.quake[1]]); if (h.after) S.later.push([S.t + 0.55, q.x, q.y, h.quake[0] * 0.85, h.quake[1] * 0.8, 'quake']); }
@@ -146,7 +149,7 @@ SIM.addFoe = function (S, f) {
   const b = S.world.createBody({ type: 'dynamic', position: V2(f.x, f.y), angularDamping: 2.5 });
   b.createFixture(PL.Circle(d.r), { density: d.density, friction: 0.8, restitution: 0.1 });
   const hp0 = f.t === 'tollmaw' && !S.level.boss ? 200 : d.hp; // the weekly Tollmaw fights alone, without his gatehouse phases
-  const u = { kind: 'foe', t: f.t, r: d.r, hp: hp0, max: hp0, id: S.bodies.length, face: f.face || -1, home: { x: f.x, y: f.y }, phase: (f.t === 'tollmaw' || d.boss) && S.level.boss ? 1 : 0 };
+  const u = { kind: 'foe', t: f.t, r: d.r, hp: hp0, max: hp0, id: S.bodies.length, face: f.face || -1, home: { x: f.x, y: f.y }, phase: (f.t === 'tollmaw' || d.boss) && S.level.boss ? 1 : 0, bubble: f.bubble ? 1 : 0 };
   b.setUserData(u); S.bodies.push(b); S.foes.push(b);
   if (f.rope) S.ropeQ.push([b, f.rope]); // tied on once every piece is in
   return b;
@@ -180,7 +183,8 @@ SIM.addRope = function (S, r) {
 };
 SIM.moveRafts = function (S, t) {
   S.rafts.forEach((b) => { const u = b.getUserData(); const w = Math.PI * 2 / u.per; const a = w * t + u.ph;
-    b.setLinearVelocity(V2(0, u.amp * w * Math.cos(a))); b.setAngularVelocity(u.tilt * w * Math.cos(a + 0.8)); });
+    let sv = 0; if (u.sunk < u.sinkTo - 0.005) { sv = -0.45; u.sunk += 0.45 / 60; } // Bramble Bog: a lily pad sinks a little more each time a hero lands on it
+    b.setLinearVelocity(V2(0, u.amp * w * Math.cos(a) + sv)); b.setAngularVelocity(u.tilt * w * Math.cos(a + 0.8)); });
 };
 
 SIM.hurt = function (S, body, u, m, pt, other) {
@@ -189,6 +193,8 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     if (S.t < S.grace) return; // Tollmaw's lads are still putting the gatehouse back up
     if (u.phasing) return;
     if (u.t === 'tollmaw' && u.crowned) { if (m > 3) S.events.push({ e: 'clang', x: body.getPosition().x, y: body.getPosition().y }); return; } // the crown protects him
+    if (u.kind === 'foe' && u.popT != null && S.t - u.popT < 0.25) return; // the bubble just took that hit
+    if (u.kind === 'foe' && u.bubble) { if (m > 2.1) SIM.popBubble(S, body, u); return; } // Bog Hag's bubble shield takes the first real hit
     let k = m - 0.6;
     if (other && other.kind === 'hero') k *= (other.type === 'cobble' && u.m === 'stone') ? 1.8 : (other.type === 'bristle' && u.m === 'reed') ? 1.6 : 1.15;
     if (other && other.kind === 'hero' && other.type === 'bristle' && SIM.up(S, 'bristle') >= 1) k *= 1.25;
@@ -255,6 +261,7 @@ SIM.nextPhase = function (S, body, u) {
   S.events.push({ e: 'phase', phase: u.phase, x: hx, y: hy });
 };
 
+SIM.popBubble = function (S, body, u) { u.bubble = 0; u.popT = S.t; const q = body.getPosition(); S.events.push({ e: 'pop', x: q.x, y: q.y, r: u.r }); };
 SIM.blast = function (S, x, y, rad, force, why) {
   S.events.push({ e: 'blast', x, y, rad, why });
   S.bodies.forEach((b) => {
@@ -265,6 +272,7 @@ SIM.blast = function (S, x, y, rad, force, why) {
     if (u.kind === 'foe' && (why === 'flare' || why === 'keg')) u.soot = 1;
     if (why === 'dig') b.applyLinearImpulse(V2(dx / d * f * b.getMass() * 0.12, (Math.abs(dy) / d * 0.4 + 0.9) * f * b.getMass() * 0.25), p, true); // the ground heaves up under the fort
     else b.applyLinearImpulse(V2(dx / d * f * b.getMass() * 0.25, (dy / d * f + f * 0.3) * b.getMass() * 0.25), p, true);
+    if (u.kind === 'foe' && u.bubble && d < rad && why !== 'puff' && why !== 'shove') { SIM.popBubble(S, b, u); return; }
     if ((why === 'keg' || why === 'seed' || why === 'quake' || why === 'flare' || why === 'shove' || why === 'dig') && !(u.t === 'tollmaw' && u.crowned) && S.t >= S.grace) { u.hp -= f * (why === 'seed' ? 0.75 : why === 'quake' || why === 'dig' ? 0.5 : why === 'flare' ? 0.4 : why === 'shove' ? 0.35 : 0.9) * (u.kind === 'foe' ? 1.5 : 1) * (u.m === 'moss' ? 0.3 : 1); if (u.hp <= 0) SIM.kill(S, b, u); }
     if ((why === 'keg' || why === 'flare' || (S.boon.inferno && why !== 'puff' && why !== 'shove')) && u.burns) u.fire = Math.max(u.fire, 0.01);
     if (S.boon.inferno && u.kind === 'foe' && why !== 'puff' && why !== 'shove' && !(u.t === 'tollmaw' && u.crowned) && S.t >= S.grace) { u.soot = 1; u.hp -= 4; if (u.hp <= 0) SIM.kill(S, b, u); }
@@ -282,6 +290,11 @@ SIM.launch = function (S, vel) {
   S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'shaman' || !S.used) return; const p = b.getPosition(); let n = 0; // the Toadstool Shaman patches up his friends between flings
     S.foes.forEach((o) => { const ou = o.getUserData(); if (ou.dead || ou.hp >= ou.max) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) > 4.5) return; ou.hp = Math.min(ou.max, ou.hp + ou.max * 0.35); ou.healT = S.t; n++; S.events.push({ e: 'heal', x: q.x, y: q.y, by: o === b }); });
     if (n) { u.castT = S.t; S.events.push({ e: 'cast', x: p.x, y: p.y, n }); } });
+  S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'boghag' || !S.used) return; const p = b.getPosition(); const n = u.phase || 1; // the Bog Hag bubbles her lads
+    const cand = S.foes.filter((o) => { const ou = o.getUserData(); return o !== b && !ou.dead && !ou.bubble; }).sort((A, B) => Math.abs(A.getPosition().x - p.x) - Math.abs(B.getPosition().x - p.x));
+    const got = cand.slice(0, n); if ((u.phase || 1) >= 3 && !u.bubble) got.push(b);
+    got.forEach((o) => { const ou = o.getUserData(); ou.bubble = 1; const q = o.getPosition(); S.events.push({ e: 'bubble', x: q.x, y: q.y, r: ou.r, fx: p.x, fy: p.y + u.r }); });
+    if (got.length) { u.castT = S.t; S.events.push({ e: 'hagcast', x: p.x, y: p.y, n: got.length }); } });
   const type = S.queue.shift(); if (!type) return null;
   const h = SIM.spawnHero(S, type, SIM.SLING.x, SIM.SLING.y, { x: vel.x * S.speedK, y: vel.y * S.speedK });
   S.used++; S.shotTypes.push(type); S.abilityUsed = false; S.shotT = S.t; S.state = 'fly';
