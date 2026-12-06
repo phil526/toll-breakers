@@ -33,7 +33,8 @@ SIM.FOE = {
   ropegob:  { r: 0.42, density: 0.9, hp: 10, score: 6000 },  // Rope Goblin: swings on a rope tied to a tower
   shaman:   { r: 0.45, density: 0.9, hp: 16, score: 7000 },  // Toadstool Shaman: heals the foes near him before each fling
   frostqueen: { r: 1.35, density: 1.0, hp: 260, score: 25000, boss: true }, // Frostfen's boss: gets back up twice; the second time she freezes every wooden piece into ice
-  boghag:   { r: 1.3, density: 1.0, hp: 240, score: 25000, boss: true }, // Bramble Bog's boss: blows bubble shields round her lads before each fling (one more each phase; herself too in phase 3)
+  tinker:   { r: 1.25, density: 1.3, hp: 250, score: 25000, boss: true }, // Cogwheel Mill's boss: the Tinker King walks up and down in his barrel (faster each phase)
+  boghag:   { r: 1.3, density: 1.0, hp: 200, score: 25000, boss: true }, // Bramble Bog's boss: blows bubble shields round her lads before each fling (one more each phase; herself too in phase 3)
 };
 // ---- heroes ----
 SIM.HERO = {
@@ -75,7 +76,7 @@ SIM.create = function (level, opts) {
     bodies: [], foes: [], pieces: [], heroes: [], flying: [], events: [],
     score: 0, damageOn: false, queue: (level.heroes || []).slice(), used: 0,
     fires: [], kills: 0, rng: opts.seed || 1, abilityUsed: false, shotT: 0, state: 'aim',
-    seeds: [], rafts: [], acorns: 0, n: 0, later: [], mast: opts.mast || {}, speedK: opts.speedK || 1, grace: 0, upg: opts.up || {}, combo: 0, maxCombo: 0, lastKO: -9, boon: {}, boonList: [], powers: 0, shotTypes: [], koShot: [], lost: [], rebuilt: 0,
+    seeds: [], rafts: [], gears: [], lifts: [], acorns: 0, n: 0, later: [], mast: opts.mast || {}, speedK: opts.speedK || 1, grace: 0, upg: opts.up || {}, combo: 0, maxCombo: 0, lastKO: -9, boon: {}, boonList: [], powers: 0, shotTypes: [], koShot: [], lost: [], rebuilt: 0,
     stat: { kegs: 0, kegsTotal: 0, sign: 0, signTotal: 0, burned: 0, washed: 0, ice: 0, iceTotal: 0, crown: false },
   };
   const W = S.world;
@@ -88,9 +89,15 @@ SIM.create = function (level, opts) {
   (level.rafts || []).forEach((r, i) => {
     const b = W.createBody({ type: 'kinematic', position: V2(r.x, r.y) });
     b.createFixture(PL.Box(r.w / 2, r.h / 2), { friction: 0.95 });
-    b.setUserData({ kind: 'raft', w: r.w, h: r.h, x0: r.x, y0: r.y, amp: r.amp || 0.12, per: r.per || 3.2, ph: r.ph != null ? r.ph : i * 1.3, tilt: r.tilt || 0.025, lily: !!r.lily, sinkTo: 0, sunk: 0, id: i });
+    b.setUserData({ kind: 'raft', w: r.w, h: r.h, x0: r.x, y0: r.y, amp: r.amp || 0.12, per: r.per || 3.2, ph: r.ph != null ? r.ph : i * 1.3, tilt: r.tilt != null ? r.tilt : 0.025, lily: !!r.lily, sinkTo: 0, sunk: 0, id: i, ax: r.ax || 0, mover: !!r.mover });
     S.rafts.push(b);
   });
+  // Cogwheel Mill: spinning gears (kinematic wheels that carry and fling what touches them)
+  (level.gears || []).forEach((g) => { const b = W.createBody({ type: 'kinematic', position: V2(g.x, g.y) }); b.createFixture(PL.Circle(g.r), { friction: 1.0 }); b.setUserData({ kind: 'gear', r: g.r }); b.setAngularVelocity(g.w || 1.2); S.gears.push(b); });
+  // pulley lifts: two platforms on one rope over the mill beam; drop weight on one and the other shoots up
+  (level.lifts || []).forEach((l) => { const mk = (x) => { const b = W.createBody({ type: 'dynamic', position: V2(x, l.y), fixedRotation: true }); b.createFixture(PL.Box(l.w / 2, 0.14), { density: 2.2, friction: 0.95 }); b.setUserData({ kind: 'lift', w: l.w, top: l.top }); S.bodies.push(b);
+      W.createJoint(PL.PrismaticJoint({ enableLimit: true, lowerTranslation: -(l.down || 1.4), upperTranslation: l.up || 1.6 }, S.ground, b, V2(x, l.y), V2(0, 1))); return b; };
+    const a = mk(l.x1), c = mk(l.x2); W.createJoint(PL.PulleyJoint({}, a, c, V2(l.x1, l.top), V2(l.x2, l.top), V2(l.x1, l.y), V2(l.x2, l.y), 1)); S.lifts.push([a, c, l]); });
   // static rocks / ledges the level asks for
   (level.ground || []).forEach((r) => {
     const b = W.createBody({ type: 'static', position: V2(r.x, r.y) });
@@ -184,7 +191,7 @@ SIM.addRope = function (S, r) {
 SIM.moveRafts = function (S, t) {
   S.rafts.forEach((b) => { const u = b.getUserData(); const w = Math.PI * 2 / u.per; const a = w * t + u.ph;
     let sv = 0; if (u.sunk < u.sinkTo - 0.005) { sv = -0.45; u.sunk += 0.45 / 60; } // Bramble Bog: a lily pad sinks a little more each time a hero lands on it
-    b.setLinearVelocity(V2(0, u.amp * w * Math.cos(a) + sv)); b.setAngularVelocity(u.tilt * w * Math.cos(a + 0.8)); });
+    b.setLinearVelocity(V2(u.ax * w * Math.cos(a), u.amp * w * Math.cos(a) + sv)); b.setAngularVelocity(u.tilt * w * Math.cos(a + 0.8)); }); // Cogwheel Mill: some planks slide side to side
 };
 
 SIM.hurt = function (S, body, u, m, pt, other) {
@@ -286,6 +293,7 @@ SIM.launchVel = function (pull) { // pull = vector from rest point to pouch (poi
   return { x: Math.cos(a) * len * SIM.SLING.speed, y: Math.sin(a) * len * SIM.SLING.speed };
 };
 SIM.launch = function (S, vel) {
+  S.emptyT = null;
   S.launchT = S.t;
   S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'shaman' || !S.used) return; const p = b.getPosition(); let n = 0; // the Toadstool Shaman patches up his friends between flings
     S.foes.forEach((o) => { const ou = o.getUserData(); if (ou.dead || ou.hp >= ou.max) return; const q = o.getPosition(); if (Math.hypot(q.x - p.x, q.y - p.y) > 4.5) return; ou.hp = Math.min(ou.max, ou.hp + ou.max * 0.35); ou.healT = S.t; n++; S.events.push({ e: 'heal', x: q.x, y: q.y, by: o === b }); });
@@ -357,6 +365,11 @@ SIM.ability = function (S) {
 SIM.wind = function (S) { const w = S.level.wind || 0; return w ? w * (0.75 + 0.25 * Math.sin((S.t - (S.launchT || 0)) * 0.9 + (S.used || 0) * 1.3)) : 0; }; // gusts follow each shot, so a shot flies the same however long you aimed
 SIM.step = function (S, dt) {
   dt = dt || 1 / 60; S.t += dt; S.n++; SIM.moveRafts(S, S.t + 2.5);
+  S.rafts.forEach((rb) => { if (!rb.getUserData().mover) return; for (let ce = rb.getContactList(); ce; ce = ce.next) if (ce.contact.isTouching()) { const ou = ce.other.getUserData(); if (ou) ou.ride = S.t; } }); // riders on the sliding shelves move with them
+  S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'tinker' || u.phasing || S.t < S.grace || !S.damageOn) return; // the Tinker King stomps up and down his platform
+    const p = b.getPosition(), v = b.getLinearVelocity(); if (Math.abs(v.y) > 0.6 || Math.abs(b.getAngle()) > 0.5) return; const home = S.level.bossHome || u.home;
+    if (u.dir == null) u.dir = -1; if (p.x < home.x - (S.level.walk || 1.2)) u.dir = 1; else if (p.x > home.x + (S.level.walk || 1.2)) u.dir = -1;
+    b.setLinearVelocity(V2(u.dir * (0.5 + 0.3 * ((u.phase || 1) - 1)), v.y)); b.setAngularVelocity(0); u.walking = true; });
   // delayed blasts (Cobble's aftershock, Puff's second puff)
   if (S.later.length) S.later = S.later.filter((q) => { if (S.t < q[0]) return true; let x = q[1], y = q[2]; if (x === null) { const hb = q[2]; if (!hb.getUserData() || hb.getUserData().gone) return false; const hp = hb.getPosition(); x = hp.x; y = hp.y; } SIM.blast(S, x, y, q[3], q[4], q[5]); return false; });
   // wind pushes everything in the air; Thistle glides (gravity only half counts while she has not hit anything)
@@ -428,9 +441,10 @@ SIM.step = function (S, dt) {
   // heroes leave once they have stopped or left the field
   S.heroes = S.heroes.filter((b) => {
     const u = b.getUserData(), p = b.getPosition(), v = b.getLinearVelocity();
-    const slow = Math.hypot(v.x, v.y) < 0.3; if (slow) u.still = (u.still || 0) + dt; else u.still = 0;
-    if (p.x > S.level.right + 25 || p.x < -30 || p.y < -10 || u.still > 1.2 || S.t - u.born > 12 || u.under) {
-      S.events.push({ e: 'gone', x: p.x, y: p.y, type: u.type, r: u.r, still: u.still > 1.2 && !u.wet && !u.under, under: !!u.under }); S.world.destroyBody(b); u.gone = true; return false;
+    const slow = Math.hypot(v.x, v.y) < 0.6; if (slow) u.still = (u.still || 0) + dt; else u.still = 0;
+    const done = u.still > 0.6 || u.wet > 1.0 || (u.hitT && p.x > S.level.right + 2) || (u.hitT && S.t - u.hitT > 3.5 && !(u.roll != null && S.t - u.roll < u.rollT)); // quicker turns (v4.2): a hero that has stopped, or has been rolling about for 3.5 s after its first hit, hops off
+    if (p.x > S.level.right + 25 || p.x < -30 || p.y < -10 || done || S.t - u.born > 9 || u.under) {
+      S.events.push({ e: 'gone', x: p.x, y: p.y, type: u.type, r: u.r, still: done && !u.wet && !u.under, under: !!u.under }); S.world.destroyBody(b); u.gone = true; return false;
     }
     return true;
   });
@@ -438,12 +452,12 @@ SIM.step = function (S, dt) {
   if (S.state === 'fly') {
     const alive = S.foes.some((b) => !b.getUserData().dead);
     if (!alive) S.state = 'settle';
-    else if (!S.heroes.length && SIM.quiet(S)) S.state = 'settle';
+    else if (!S.heroes.length) { if (S.emptyT == null) S.emptyT = S.t; if (SIM.quiet(S) || (S.t - S.emptyT > 1.4 && !S.seeds.length && !S.later.length)) S.state = 'settle'; } // the fort can finish wobbling while you aim
   }
 };
 SIM.quiet = function (S) {
   if (S.seeds.length || S.t < S.grace + 0.5 || S.later.some((q) => q[5] === 'dig')) return false;
-  let moving = 0; S.bodies.forEach((b) => { if (b.getType() === 'dynamic' && b.isAwake() && !b.getUserData().wet && !b.getUserData().swing) { const v = b.getLinearVelocity(); if (Math.hypot(v.x, v.y) > 0.25 || Math.abs(b.getAngularVelocity()) > 0.4) moving++; } });
+  let moving = 0; S.bodies.forEach((b) => { if (b.getType() === 'dynamic' && b.isAwake() && !b.getUserData().wet && !b.getUserData().swing && !b.getUserData().walking && !(b.getUserData().ride > S.t - 0.2)) { const v = b.getLinearVelocity(); if (Math.hypot(v.x, v.y) > 0.25 || Math.abs(b.getAngularVelocity()) > 0.4) moving++; } });
   const burning = S.pieces.some((b) => b.getUserData().fire);
   return !moving && !burning;
 };
@@ -472,6 +486,7 @@ SIM.runShot = function (S, angDeg, pull, powerAt) {
     SIM.step(S);
     if (!SIM.foesLeft(S) || S.state === 'settle') break;
   }
+  S.state = 'aim'; for (let i = 0; i < 180 && SIM.foesLeft(S) && !SIM.idle(S); i++) SIM.step(S); // the fort keeps settling while the next shot is aimed
   S.state = 'aim'; S.events.length = 0;
 };
 // the game skips physics while waiting to aim if nothing is moving (so a replay matches the proof step for step)

@@ -10,6 +10,8 @@ function v4Pose(S, u) {
   if (u.t === 'shaman' && u.castT != null && S.t - u.castT < 1.4) return 'heal';
   if (u.t === 'ropegob' && u.ropeJ) return 'swing';
   if (u.t === 'boghag' && u.castT != null && S.t - u.castT < 1.2) return 'cast';
+  if (u.t === 'tinker') u.poseFlip = false;
+  if (u.t === 'tinker' && u.walking && u.hp > 0 && (!u.ouchT || S.t - u.ouchT > 0.45)) { u.poseFlip = u.dir > 0; return 'walk_' + (Math.floor(S.t * 3.2) % 2); }
   return null;
 }
 function drawFoeRope(b, u, z) { // the painted rope from the beam down to the goblin's hands
@@ -54,3 +56,13 @@ function drawBubble(u, x, y, z, t) { if (!u.bubble || u.dead) return; const im =
   if (im) { ctx.globalAlpha = 0.9; ctx.drawImage(im, x - r, y - r * (1 + Math.cos(t * 4 + u.id) * 0.03), r * 2, r * 2); ctx.globalAlpha = 1; }
   else { ctx.strokeStyle = 'rgba(190,255,200,0.8)'; ctx.lineWidth = Math.max(2, z * 0.06); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); } }
 function drawBogFx(f, k, z) { if (f.k === 'bubgrow') { const x = lerp(f.x, f.tx, k), y = lerp(f.y, f.ty, k) + Math.sin(k * Math.PI) * 1.2; const [sx, sy] = W2S(x, y); const r = f.r * z * 1.45 * (0.3 + 0.7 * k); const im = SPR.fx_bubble; if (im) { ctx.globalAlpha = 0.8; ctx.drawImage(im, sx - r, sy - r, r * 2, r * 2); ctx.globalAlpha = 1; } return true; } return false; }
+
+// Cogwheel Mill: the spinning gears, and the pulley lifts (painted platform, painted rope, a gear for the pulley wheel)
+function drawMill(z) { const S = G.S; if (!S) return;
+  (S.gears || []).forEach((b) => { const u = b.getUserData(), p = b.getPosition(); const [x, y] = W2S(p.x, p.y); const im = SPR.pc_gear; const r = u.r * z * 1.18;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle()); if (im) ctx.drawImage(im, -r, -r, r * 2, r * 2); else { ctx.fillStyle = '#a8743a'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); } ctx.restore(); });
+  (S.lifts || []).forEach(([a, c, l]) => { const wheel = (x0) => { const [x, y] = W2S(x0, l.top); const P = SPR.pc_pulley; if (P) { const w = 0.95 * z, h = w * P.height / P.width; ctx.drawImage(P, x - w * 0.52, y - h * 0.6, w, h); return; } const r = 0.42 * z; const im = SPR.pc_gear; ctx.save(); ctx.translate(x, y); ctx.rotate(-(a.getPosition().y) * 2.4); if (im) ctx.drawImage(im, -r, -r, r * 2, r * 2); ctx.restore(); };
+    const rope = (x0, y0, x1, y1) => { const [ax, ay] = W2S(x0, y0), [bx, by] = W2S(x1, y1); const im = SPR.fx_rope; const len = Math.hypot(bx - ax, by - ay); if (!im || len < 2) return; ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(bx - ax, -(by - ay))); const w = Math.max(3, z * 0.12); ctx.drawImage(im, -w / 2, -len, w, len); ctx.restore(); };
+    const pa = a.getPosition(), pc = c.getPosition(); rope(pa.x, pa.y, pa.x, l.top); rope(pc.x, pc.y, pc.x, l.top); rope(pa.x, l.top + 0.4, pc.x, l.top + 0.4); wheel(pa.x); wheel(pc.x);
+    [a, c].forEach((b) => { const p = b.getPosition(); const [x, y] = W2S(p.x - l.w / 2, p.y + 0.14); const PL = SPR.pc_liftplank; if (PL) { const w = (l.w + 0.3) * z, h = w * PL.height / PL.width; ctx.drawImage(PL, x - 0.15 * z, y - 0.05 * z - h * 0.3, w, h); } else if (SPR.platform) drawTiledH(SPR.platform, x - 0.1 * z, y - 0.05 * z, (l.w + 0.2) * z, 0.42 * z); }); });
+}
