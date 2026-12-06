@@ -337,7 +337,45 @@ const LEVELS = (function () {
       rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble', 'puff'], ['shellby', 'thistle']], goal: { k: 'spare', n: 1 },
       phaseText: [['THE TINKER KING GETS BACK UP!', 'HE WINDS HIS BARREL UP: HE WALKS FASTER NOW'], ['THE TINKER KING AT FULL STEAM!', 'HE STOMPS UP AND DOWN FASTER THAN EVER']],
       tip: 'THE TINKER KING WALKS UP AND DOWN IN HIS BARREL. TIME YOUR FLING' }); }
-  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 ? 1 : lv.area === 6 ? 0 : 3; } });
+  // ---------- CLOUDSPAN HEIGHTS (area 7): stone pillars over a gorge, rope bridges, gusts, and Grumbold on his kite ----------
+  const cliff = (o, x, top, w) => { o.ground.push({ x, y: (top - 9) / 2, w, h: top + 9, look: 'stone' }); return top; }; // a stone pillar rising out of the gorge
+  const CS = { area: 7, gorge: true, riverFrom: 21 };
+  { const o = L(); // 8-1 Windy Ledge: two pillars and a rope bridge; gusts come in sharp bursts
+    let t = cliff(o, 26, 1.2, 3.6); let y = hut(o, 26, t); F(o, 'goblin', 26, t + 0.45); F(o, 'imp', 26, y + 0.4);
+    const t2 = cliff(o, 34.4, 2.0, 3.6); rope(o, 27.8, t, 32.6, t2); F(o, 'goblin', 30.2, (t + t2) / 2 + 0.55);
+    y = blocks(o, 34.4, t2, 2, 'stone'); F(o, 'mossback', 34.4, y + 0.62); keg(o, 35.7, t2);
+    wend[12] = fin(o, 'Windy Ledge', ['puff', 'bristle', 'cobble', 'lily', 'wick'], Object.assign({ wind: 0.5, gust: { per: 5, str: 3.2 }, goal: { k: 'rope' }, tip: 'GUSTS SWEEP THE GORGE IN SHARP BURSTS. ANYTHING THAT FALLS IN IS GONE FOR GOOD' }, CS)); }
+  { const o = L(); // 8-2 Rope Walk: three pillars, two rope bridges, a swinging goblin, and a keystone tower on the far pillar
+    let t = cliff(o, 25, 1.6, 3.0); let y = hut(o, 25, t); F(o, 'goblin', 25, t + 0.45); F(o, 'imp', 25, y + 0.4);
+    const t2 = cliff(o, 32, 2.4, 3.6); rope(o, 26.5, t, 30.2, t2); F(o, 'goblin', 28.35, (t + t2) / 2 + 0.55);
+    swingGate(o, 32, t2, 'goblin');
+    const t3 = cliff(o, 40.2, 1.6, 5.0); rope(o, 33.8, t2, 37.7, t3); F(o, 'goblin', 35.75, (t2 + t3) / 2 + 0.55);
+    y = hut(o, 39, t3); F(o, 'goblin', 39, t3 + 0.45); y = blocks(o, 41.4, keyst(o, 41.4, t3, 3.0), 2, 'stone'); F(o, 'mossback', 41.4, y + 0.62);
+    wend[13] = fin(o, 'Rope Walk', ['bristle', 'wick', 'lily', 'cobble', 'puff', 'shellby'], Object.assign({ wind: -0.4, gust: { per: 6, str: -2.6 }, goal: { k: 'spare', n: 1 }, tip: 'BURN A ROPE BRIDGE AND ITS GOBLIN DROPS INTO THE GORGE. FIND THE KEYSTONE ON THE FAR PILLAR' }, CS)); }
+  { const o = L(); // 8-3 Eagle's Gate: one long cliff top, two forts with a toll gate between, a lever that lets the battering log go
+    const t = cliff(o, 34, 1.4, 20);
+    let y = hut(o, 25.6, t); F(o, 'goblin', 25.6, t + 0.45); y = hut(o, 25.6, y); F(o, 'goblin', 25.6, y + 0.45);
+    ogreHut(o, 29.0, t, 'stone');
+    gate(o, 32.6, t, 3.0, 1.5);
+    shamanHut(o, 36.0, t, 'wood'); P(o, 'tall', 38.6, t + 1.5); P(o, 'tall', 41.4, t + 1.5); P(o, 'long', 40.0, t + 3.18); F(o, 'troll', 40.0, t + 0.95); F(o, 'goblin', 40.0, t + 3.81);
+    lever(o, 43.4, t, 'log', { px: 40.0, py: t + 6.4, len: 5.0, side: 1, from: 95 });
+    wend[14] = fin(o, 'Eagle\'s Gate', ['bristle', 'cobble', 'wick', 'puff', 'shellby', 'lily', 'burrow'], Object.assign({ wind: 0.6, gust: { per: 5.5, str: 2.8 }, goal: { k: 'spare', n: 1 }, tip: 'CLEAR THE FIRST FORT TO OPEN THE GATE. THE LEVER AT THE FAR END LETS THE BATTERING LOG GO' }, CS)); }
+  { const o = L(); // 8-4 Grumbold's Kite: he bobs over the gorge on his kite, tied to the far pillar
+    let t = cliff(o, 25.4, 1.2, 4.2); let y = hut(o, 25.4, t, 'stone'); F(o, 'goblin', 25.4, t + 0.45); y = hut(o, 25.4, y); F(o, 'imp', 25.4, y + 0.4);
+    const t2 = cliff(o, 39.6, 1.8, 5.0); rope(o, 27.5, t, 37.1, t2); F(o, 'goblin', 30.6, t + 0.6); F(o, 'goblin', 34.2, t2 - 0.05);
+    y = hut(o, 38.6, t2, 'stone'); F(o, 'goblin', 38.6, t2 + 0.45); P(o, 'tall', 41.4, t2 + 1.5, 'stone'); F(o, 'mossback', 41.4, t2 + 3.62);
+    F(o, 'kite', 32.6, 6.4);
+    const re1 = L(); y = hut(re1, 38.6, t2 + 2.24); const re2 = L(); P(re2, 'long', 31.6, t + 2.0, 'rope');
+    wend[15] = fin(o, 'Grumbold\'s Kite', ['cobble', 'bristle', 'wick', 'lily', 'puff', 'shellby'], Object.assign({ wind: 0.4, gust: { per: 5, str: 3.0 }, boss: true, bossName: 'GRUMBOLD THE KITE TROLL', bossHome: { x: 32.6, y: 6.4 }, kiteAnchor: { x: 41.4, y: t2 + 3.0 },
+      rebuild: [re1.pieces, []], phaseHeroes: [['cobble', 'thistle'], ['shellby', 'puff', 'bristle']], goal: { k: 'spare', n: 1 },
+      phaseText: [['GRUMBOLD CLIMBS BACK UP HIS STRING!', 'HE LETS OUT MORE STRING: HE SWOOPS WIDER NOW'], ['GRUMBOLD RIDES THE STORM!', 'HE DIVES AND SOARS ALL OVER THE GORGE']],
+      tip: 'GRUMBOLD BOBS ABOUT ON HIS KITE OVER THE GORGE. TIME YOUR FLING AND WATCH THE GUSTS' }, CS)); }
+  { const o = L(); // bonus fort up the side path: the Cloud Market, kegs everywhere and double acorns
+    let t = cliff(o, 26, 1.4, 4.4); keg(o, 25, t); keg(o, 25, t + 0.8); let y = hut(o, 26.8, t); F(o, 'goblin', 26.8, t + 0.45); F(o, 'goblin', 26.8, y + 0.45);
+    const t2 = cliff(o, 35, 2.2, 4.4); rope(o, 28.2, t, 32.8, t2); F(o, 'imp', 30.5, (t + t2) / 2 + 0.5);
+    keg(o, 34, t2); y = hut(o, 35.6, t2); F(o, 'goblin', 35.6, t2 + 0.45); keg(o, 35.6, y); F(o, 'imp', 36.9, t2 + 0.4);
+    wend[19] = fin(o, 'Cloud Market', ['wick', 'bristle', 'lily', 'puff'], Object.assign({ wind: 0.3, gust: { per: 6, str: 2.4 }, bonus: true, goal: { k: 'kegs' }, tip: 'A BONUS FORT: EVERY ACORN COUNTS DOUBLE HERE' }, CS)); }
+  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 || lv.area === 7 ? 1 : lv.area === 6 ? 0 : 3; } });
   out.wend = wend;
   out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;

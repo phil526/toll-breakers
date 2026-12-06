@@ -34,7 +34,8 @@ SIM.FOE = {
   ropegob:  { r: 0.42, density: 0.9, hp: 10, score: 6000 },  // Rope Goblin: swings on a rope tied to a tower
   shaman:   { r: 0.45, density: 0.9, hp: 16, score: 7000 },  // Toadstool Shaman: heals the foes near him before each fling
   frostqueen: { r: 1.35, density: 1.0, hp: 260, score: 25000, boss: true }, // Frostfen's boss: gets back up twice; the second time she freezes every wooden piece into ice
-  tinker:   { r: 1.25, density: 1.3, hp: 250, score: 25000, boss: true }, // Cogwheel Mill's boss: the Tinker King walks up and down in his barrel (faster each phase)
+  tinker:   { r: 1.25, density: 1.3, hp: 250, score: 25000, boss: true },
+  kite:     { r: 1.15, density: 0.7, hp: 150, score: 25000, boss: true }, // Cloudspan Heights' boss: Grumbold hangs from a kite over the gorge, bobbing wider each phase // Cogwheel Mill's boss: the Tinker King walks up and down in his barrel (faster each phase)
   boghag:   { r: 1.3, density: 1.0, hp: 200, score: 25000, boss: true }, // Bramble Bog's boss: blows bubble shields round her lads before each fling (one more each phase; herself too in phase 3)
 };
 // ---- heroes ----
@@ -193,6 +194,7 @@ SIM.addFoe = function (S, f) {
   b.createFixture(PL.Circle(d.r), { density: d.density, friction: 0.8, restitution: 0.1 });
   const hp0 = f.t === 'tollmaw' && !S.level.boss ? 200 : d.hp; // the weekly Tollmaw fights alone, without his gatehouse phases
   const u = { kind: 'foe', t: f.t, r: d.r, hp: hp0, max: hp0, id: S.bodies.length, face: f.face || -1, home: { x: f.x, y: f.y }, phase: (f.t === 'tollmaw' || d.boss) && S.level.boss ? 1 : 0, bubble: f.bubble ? 1 : 0 };
+  if (f.t === 'kite') b.setGravityScale(0); // Grumbold's kite holds him up
   b.setUserData(u); S.bodies.push(b); S.foes.push(b);
   if (f.rope) S.ropeQ.push([b, f.rope]); // tied on once every piece is in
   return b;
@@ -402,7 +404,8 @@ SIM.ability = function (S) {
   return true;
 };
 
-SIM.wind = function (S) { const w = S.level.wind || 0; return w ? w * (0.75 + 0.25 * Math.sin((S.t - (S.launchT || 0)) * 0.9 + (S.used || 0) * 1.3)) : 0; }; // gusts follow each shot, so a shot flies the same however long you aimed
+SIM.wind = function (S) { const w = S.level.wind || 0, g = S.level.gust; if (!w && !g) return 0; const tt = S.t - (S.launchT || 0); let v = w ? w * (0.75 + 0.25 * Math.sin(tt * 0.9 + (S.used || 0) * 1.3)) : 0;
+  if (g) { const k = Math.max(0, Math.sin((tt + (S.used || 0) * 0.7) * Math.PI * 2 / g.per)); v += g.str * Math.pow(k, 6); } return v; }; // Cloudspan: sharp gusts on top of the steady wind // gusts follow each shot, so a shot flies the same however long you aimed
 SIM.step = function (S, dt) {
   dt = dt || 1 / 60; S.t += dt; S.n++; SIM.moveRafts(S, S.t + 2.5);
   S.rafts.forEach((rb) => { if (!rb.getUserData().mover) return; for (let ce = rb.getContactList(); ce; ce = ce.next) if (ce.contact.isTouching()) { const ou = ce.other.getUserData(); if (ou) ou.ride = S.t; } }); // riders on the sliding shelves move with them
@@ -410,6 +413,11 @@ SIM.step = function (S, dt) {
     const p = b.getPosition(), v = b.getLinearVelocity(); if (Math.abs(v.y) > 0.6 || Math.abs(b.getAngle()) > 0.5) return; const home = S.level.bossHome || u.home;
     if (u.dir == null) u.dir = -1; if (p.x < home.x - (S.level.walk || 1.2)) u.dir = 1; else if (p.x > home.x + (S.level.walk || 1.2)) u.dir = -1;
     b.setLinearVelocity(V2(u.dir * (0.5 + 0.3 * ((u.phase || 1) - 1)), v.y)); b.setAngularVelocity(0); u.walking = true; });
+  S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'kite' || !S.damageOn) return; // Grumbold floats under his kite and bobs about over the gorge
+    u.walking = true; if (u.phasing || (u.ouchT && S.t - u.ouchT < 0.7)) return;
+    const home = S.level.bossHome || u.home, ph = u.phase || 1, ax = 0.6 + 0.45 * (ph - 1), ay = 0.5 + 0.25 * (ph - 1);
+    const tx = home.x + Math.sin(S.t * (0.55 + 0.15 * ph)) * ax, ty = home.y + Math.sin(S.t * (0.9 + 0.2 * ph)) * ay; const p = b.getPosition();
+    const vx = Math.max(-3, Math.min(3, (tx - p.x) * 2)); u.vx = vx; b.setLinearVelocity(V2(vx, Math.max(-3, Math.min(3, (ty - p.y) * 2)))); b.setAngularVelocity(-b.getAngle() * 3); });
   // delayed blasts (Cobble's aftershock, Puff's second puff)
   if (S.later.length) S.later = S.later.filter((q) => { if (S.t < q[0]) return true; let x = q[1], y = q[2]; if (x === null) { const hb = q[2]; if (!hb.getUserData() || hb.getUserData().gone) return false; const hp = hb.getPosition(); x = hp.x; y = hp.y; } SIM.blast(S, x, y, q[3], q[4], q[5]); return false; });
   // wind pushes everything in the air; Thistle glides (gravity only half counts while she has not hit anything)
@@ -450,7 +458,8 @@ SIM.step = function (S, dt) {
   if (S.crownHit && S.crownJoint) { S.world.destroyJoint(S.crownJoint); S.crownJoint = null; S.foes.forEach((b) => { const u = b.getUserData(); if (u.t === 'tollmaw') u.crowned = false; }); S.stat.crown = true; const q = S.crown.getPosition(); S.events.push({ e: 'crown', x: q.x, y: q.y }); }
   S.crownHit = false;
   // the river: past riverFrom, anything below the surface floats, drifts downstream and is carried away
-  if (S.level.riverFrom != null) S.bodies.concat(S.heroes).forEach((b) => {
+  if (S.level.gorge) S.pieces.forEach((b) => { const u = b.getUserData(); if (!u.dead && b.getPosition().y < -4) SIM.kill(S, b, u, 'fell'); }); // Cloudspan: pieces that fall into the gorge are gone
+  if (S.level.riverFrom != null && !S.level.gorge) S.bodies.concat(S.heroes).forEach((b) => {
     const u = b.getUserData(); if (!u || u.dead || u.gone || b.getType() !== 'dynamic') return; const p = b.getPosition();
     if (p.x < S.level.riverFrom || p.y > SIM.WATER + 0.1) { if (u.wet) u.wet = 0; return; }
     if (u.type === 'lily' && (u.hops || 0) < 2 + (SIM.up(S, 'lily') >= 3 ? 1 : 0)) { const v = b.getLinearVelocity(); if (v.y < -1) { u.hops = (u.hops || 0) + 1; b.setLinearVelocity(V2(v.x * 0.85, Math.max(5, -v.y * 0.75))); S.events.push({ e: 'splash', x: p.x, y: SIM.WATER, s: 0.5, hero: true, skip: true }); return; } }
