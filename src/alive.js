@@ -11,7 +11,7 @@ function stirFoes(e) { // something landed or blew up at (x, y): sleepers wake, 
   const S = G.S; if (!S || G.plain) return; const strong = e.e === 'blast' || (e.e === 'hit' && e.k > 2.2) || e.e === 'break'; if (!strong || e.x == null) return;
   S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t === 'tollmaw') return; const p = b.getPosition(); const d = Math.hypot(p.x - e.x, p.y - e.y);
     if (u.asleep && d < 5) { u.asleep = false; u.wakeT = G.t; return; }
-    if (d < 3.2 && d > 0.35 && !u.asleep && (u.runT == null || G.t - u.runT > 2.2) && u.hp > u.max * 0.5) { u.runT = G.t; u.runDir = p.x >= e.x ? 1 : -1; } });
+    if (d < 3.2 && d > 0.35 && !u.asleep && !u.swing && (u.runT == null || G.t - u.runT > 2.2) && u.hp > u.max * 0.5) { u.runT = G.t; u.runDir = p.x >= e.x ? 1 : -1; } });
 }
 function aliveTick(u) { // eases the scurry offset out and back
   const k = u.runT != null ? G.t - u.runT : 9; const want = k < 1.1 ? u.runDir * Math.min(0.38, k * 0.9) : 0;

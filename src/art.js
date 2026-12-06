@@ -98,7 +98,8 @@ function drawHero(c, type, r, t, opts) {
 }
 const FOE_POSE_K = 1 / 0.72; // the v3.2 foe pose sheets are stored at 72% to keep the page small
 // a painted foe pose centred on (0,0) at the foe's usual scale (used for the KO tumble)
-function drawFoePose(c, type, r, name) { const sp = SPR['foe_' + type + '_' + name]; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85 }[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }
+const FOE_WK = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85, ogre: 2.75, ropegob: 3.0, shaman: 2.9 }; // drawn width of the neutral pose, in foe radii
+function drawFoePose(c, type, r, name) { const sp = SPR['foe_' + type + '_' + name] || SPR['foe_' + type + '_ko']; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = FOE_WK[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }
 const FOE_COL = { goblin: '#e88a35', imp: '#8fae3e', mossback: '#d9893c', troll: '#8f97a6', tollmaw: '#8a8ea0' };
 function drawFoe(c, type, r, t, u) {
   const lw = Math.max(1.2, r * (type === 'troll' || type === 'tollmaw' ? 0.06 : 0.1));
@@ -106,7 +107,7 @@ function drawFoe(c, type, r, t, u) {
   const mo = u && u.mood; const base = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; // the newer pose sheets share one scale, so their neutral pose stands in for the cast-sheet sprite
   const ps = u && u.pose && SPR['foe_' + type + '_' + u.pose]; const hurtStars = hurt && !(u && u.pose && ps && u.pose !== 'wet');
   const sp = ps || (mo === 'ko' && (SPR['foe_' + type + '_ko'] || SPR['foe_' + type + '_dizzy'])) || (mo === 'scared' && SPR['foe_' + type + '_scared']) || (mo === 'angry' && SPR['foe_' + type + '_angry']) || (u && u.crowned && SPR.foe_tollmaw_crown) || (hurt && SPR['foe_' + type + '_dizzy']) || base;
-  if (sp) { const wk = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85 }[type] || 2.6; const ref = (sp !== base && SPR['foe_' + type + '_n']) || base || sp; const k = wk * r / ref.width * (sp.kscale || 1) * (ps ? FOE_POSE_K : 1); const w = sp.width * k, h = sp.height * k; const sq = 1 + Math.sin(t * 3 + r * 5) * 0.025;
+  if (sp) { const wk = FOE_WK[type] || 2.6; const ref = (sp !== base && SPR['foe_' + type + '_n']) || base || sp; const k = wk * r / ref.width * (sp.kscale || 1) * (ps ? FOE_POSE_K : 1); const w = sp.width * k, h = sp.height * k; const sq = 1 + Math.sin(t * 3 + r * 5) * 0.025;
     c.save(); c.translate(0, r); c.scale(1 / sq, sq); c.drawImage(sp, -w / 2, -h * 1.0 + r * 0.12, w, h); c.restore();
     if (hurtStars || (hurt && !ps)) { c.fillStyle = '#f5c542'; for (let i = 0; i < 3; i++) { const a = t * 4 + i * 2.1; star(c, Math.cos(a) * r * 0.7, -r * 0.95 + Math.sin(a) * r * 0.2, r * 0.16, '#f5c542', 1); } }
     return; }

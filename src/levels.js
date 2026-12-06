@@ -4,7 +4,11 @@ const LEVELS = (function () {
   // builders: each returns the y of its top surface. x is the centre.
   function L() { const o = { pieces: [], foes: [], ground: [] }; return o; }
   const P = (o, s, x, y, m, a) => { o.pieces.push({ s, x: +x.toFixed(3), y: +y.toFixed(3), m: m || 'wood', a: a || 0 }); };
-  const F = (o, t, x, y) => { o.foes.push({ t, x, y }); };
+  const F = (o, t, x, y, extra) => { o.foes.push(Object.assign({ t, x, y }, extra || {})); };
+  // v4 foes: a Rope Goblin swinging under a beam between two tall posts; a Shield Ogre in front of a hut; a Toadstool Shaman inside one
+  function swingGate(o, x, base, F2) { P(o, 'tall', x - 1.6, base + 1.5); P(o, 'tall', x + 1.6, base + 1.5); P(o, 'long', x, base + 3.18); F(o, 'ropegob', x, base + 1.25, { rope: { x, y: base + 3.0 } }); if (F2) F(o, F2, x, base + 3.81); return base + 3.36; }
+  function ogreHut(o, x, base, m) { const y = hut(o, x + 0.6, base, m); F(o, 'goblin', x + 0.6, base + 0.45); F(o, 'ogre', x - 1.25, base + 0.8); return y; }
+  function shamanHut(o, x, base, m) { let y = hut(o, x, base, m); F(o, 'shaman', x, base + 0.45); y = hut(o, x, y); F(o, 'goblin', x, y + 0.45); return y; }
   // two posts and a plank across: 2.2 m wide, 1.9 m tall posts
   function hut(o, x, y, m, top) {
     const postS = m === 'stone' ? 'pillar' : 'post', ph = m === 'stone' ? 0.75 : 0.95, off = m === 'stone' ? 1.0 : 1.1;
@@ -166,9 +170,12 @@ const LEVELS = (function () {
     let st = seed >>> 0 || 1; const R = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; }; const pick = (a) => a[Math.floor(R() * a.length)];
     const o = L(); const area = opt.area != null ? opt.area : Math.floor(R() * 3); const onRafts = area === 3; const deckH = onRafts ? 0 : 1.2 + Math.round(R() * 3) * 0.2;
     let x = 24 + R() * 2; const n = opt.n; const big = opt.big || 0;
-    if (!onRafts) deck(o, x + (n + (opt.tollmaw ? 1 : 0)) * 3.6 / 2 + 1, (n + (opt.tollmaw ? 1.4 : 0)) * 3.6 + 6, deckH);
+    const step = opt.v4 ? 4.4 : 3.6; if (!onRafts) deck(o, x + (n + (opt.tollmaw ? 1 : 0)) * step / 2 + 1, (n + (opt.tollmaw ? 1.4 : 0)) * step + 6, deckH);
     for (let i = 0; i < n; i++) {
-      const base = onRafts ? raft(o, x, 4.2, { ph: R() * 6 }) : deckH; const kind = pick(['hut', 'hut', 'tower', 'gate', 'keg']); let y;
+      const base = onRafts ? raft(o, x, 4.2, { ph: R() * 6 }) : deckH; const kind = pick(opt.v4 && !onRafts ? ['hut', 'hut', 'tower', 'gate', 'keg', 'ogre', 'swing', 'shaman'] : ['hut', 'hut', 'tower', 'gate', 'keg']); let y;
+      if (kind === 'ogre') { ogreHut(o, x, base, pick(['wood', 'stone'])); x += 4.2 + R() * 0.6; continue; }
+      if (kind === 'swing') { swingGate(o, x, base, R() < 0.5 ? 'goblin' : null); x += 4.0 + R() * 0.6; continue; }
+      if (kind === 'shaman') { shamanHut(o, x, base, pick(['wood', 'stone'])); x += 3.4 + R() * 0.6; continue; }
       const foe = (a) => R() < big ? pick(['mossback', 'mossback', 'troll']) : a;
       if (kind === 'hut') { const m = pick(['wood', 'wood', 'stone']); y = hut(o, x, base, m); const f1 = foe(pick(['goblin', 'imp'])); F(o, f1 === 'troll' ? 'mossback' : f1, x, base + (f1 === 'goblin' ? 0.45 : f1 === 'imp' ? 0.4 : 0.62)); if (R() < 0.6) { y = hut(o, x, y); const f2 = pick(['goblin', 'goblin', 'mossback']); F(o, f2, x, y + (f2 === 'goblin' ? 0.45 : 0.62)); } }
       else if (kind === 'tower') { const m = pick(['stone', 'ice', 'moss', 'stone']); y = blocks(o, x, base, 2 + Math.floor(R() * 2), m); F(o, 'goblin', x, y + 0.45); }
@@ -186,11 +193,11 @@ const LEVELS = (function () {
     return fin(o, opt.name, heroes, { area, goal: opt.goal || { k: 'spare', n: 1 }, wind, riverFrom: onRafts ? 9 : undefined, daily: true, twist: opt.twist });
   };
   out.weekly = function (seed) { const tw = ['gale', 'ice', 'nocobble', 'rafts', 'big'][seed % 5]; return out.build(seed * 7919 + 13, { name: 'Tollmaw\'s Weekly Toll', n: 3, tollmaw: true, twist: tw, area: tw === 'rafts' ? 3 : 2, big: tw === 'big' ? 0.6 : 0.15, nHeroes: tw === 'nocobble' ? 7 : 6, windOK: true }); };
-  out.gauntlet = function (seed, k, heroes, node) { return out.build(seed + k * 7717, { name: (node === 'elite' ? 'Elite Fort ' : node === 'chest' ? 'Treasure Fort ' : 'Gauntlet Fort ') + (k + 1), n: Math.min(4, 2 + Math.floor(k / 3) + (node === 'elite' ? 1 : 0)), big: Math.min(0.75, k * 0.06 + (node === 'elite' ? 0.3 : 0)), area: k % 4 === 3 ? 3 : k % 3, heroes, windOK: k > 2, cage: k % 2 === 1, chests: node === 'chest' ? 2 : 1 }); };
+  out.gauntlet = function (seed, k, heroes, node) { return out.build(seed + k * 7717, { name: (node === 'elite' ? 'Elite Fort ' : node === 'chest' ? 'Treasure Fort ' : 'Gauntlet Fort ') + (k + 1), v4: k >= 1, n: Math.min(4, 2 + Math.floor(k / 3) + (node === 'elite' ? 1 : 0)), big: Math.min(0.75, k * 0.06 + (node === 'elite' ? 0.3 : 0)), area: k % 4 === 3 ? 3 : k % 3, heroes, windOK: k > 2, cage: k % 2 === 1, chests: node === 'chest' ? 2 : 1 }); };
   // par: how many heroes a good run needs (the level proof's shots plus one)
   [2, 2, 2, 4, 3, 2, 5, 5, 8, 2, 3, 2].forEach((n, i) => { out[i].par = n; });
   // caged friends sit on these bridges (only added by the game, so the proof's levels stay the same)
-  out.spotFor = spotFor; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
+  out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;
 })();
 const JOB_TEXT = { chest: () => 'OPEN THE TOLL CHEST', first: () => 'KNOCK OUT A FOE WITH YOUR FIRST FLING', combo: (j) => 'CHAIN A x' + j.n + ' COMBO', burn: (j) => 'BURN ' + j.n + ' PIECES', shots: (j) => 'WIN USING ' + j.n + (j.n > 1 ? ' HEROES' : ' HERO') + ' OR FEWER', washed: (j) => 'WASH ' + j.n + ' FOES DOWN THE RIVER' };
