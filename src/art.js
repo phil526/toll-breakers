@@ -99,9 +99,12 @@ function drawHero(c, type, r, t, opts) {
 const FOE_POSE_K = 1 / 0.72; // the v3.2 foe pose sheets are stored at 72% to keep the page small
 // a painted foe pose centred on (0,0) at the foe's usual scale (used for the KO tumble)
 const FOE_WK = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85, ogre: 2.75, ropegob: 3.0, shaman: 2.9, frostqueen: 2.7, boghag: 2.9, tinker: 2.6, kite: 2.6 }; // drawn width of the neutral pose, in foe radii
-function drawFoePose(c, type, r, name) { const sp = SPR['foe_' + type + '_' + name] || SPR['foe_' + type + '_ko']; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = FOE_WK[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }
+const FOE_ALIAS = { archer: 'goblin', captain: 'ogre', tollking: 'tollmaw' }; // map 3 foes borrow a look until their own paintings are in
+const foeLook = (t) => (SPR['foe_' + t + '_n'] || SPR['foe_' + t] || !FOE_ALIAS[t] ? t : FOE_ALIAS[t]);
+function drawFoePose(c, type, r, name) { type = foeLook(type); const sp = SPR['foe_' + type + '_' + name] || SPR['foe_' + type + '_ko']; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = FOE_WK[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }
 const FOE_COL = { goblin: '#e88a35', imp: '#8fae3e', mossback: '#d9893c', troll: '#8f97a6', tollmaw: '#8a8ea0', frostqueen: '#9fc4e6', boghag: '#8fa070', tinker: '#a8743a', kite: '#8f97a6', ogre: '#8f7a5a', ropegob: '#e88a35', shaman: '#b05a8a' };
 function drawFoe(c, type, r, t, u) {
+  type = foeLook(type);
   const lw = Math.max(1.2, r * (type === 'troll' || type === 'tollmaw' ? 0.06 : 0.1));
   const hurt = u && u.hp < u.max * 0.5; const mood = u && u.dizzy > 0 ? 'dizzy' : (hurt ? 'dizzy' : 'cross'); const look = -1;
   const mo = u && u.mood; const base = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; // the newer pose sheets share one scale, so their neutral pose stands in for the cast-sheet sprite
