@@ -962,7 +962,71 @@ const LEVELS = (function () {
     const t2 = cliff(o, 35, 2.2, 4.4); rope(o, 28.2, t, 32.8, t2); F(o, 'imp', 30.5, (t + t2) / 2 + 0.5);
     keg(o, 34, t2); y = hut(o, 35.6, t2); F(o, 'goblin', 35.6, t2 + 0.45); keg(o, 35.6, y); F(o, 'imp', 36.9, t2 + 0.4);
     wend[19] = fin(o, 'Cloud Market', ['wick', 'bristle', 'lily', 'puff'], Object.assign({ wind: 0.3, gust: { per: 6, str: 2.4 }, bonus: true, goal: { k: 'kegs' }, tip: 'A BONUS FORT: EVERY ACORN COUNTS DOUBLE HERE' }, CS)); }
-  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 || lv.area === 7 ? 1 : lv.area === 6 ? 0 : 3; } });
+  // ---------- TRICK BRIDGES (v4.5, Philip 6 Dec: "25 more levels"): quick one-trick bridges, 5 sets of 5, game index 300 + j (wend[200 + j]) ----------
+  const QK = []; const q = (o, name, heroes, extra) => QK.push(fin(o, name, heroes.concat(heroes.slice(0, 1)), Object.assign({ quick: true, goal: { k: 'spare', n: 1 } }, extra)));
+  // set 1: Millrace (area 0), the basics
+  { const o = L(); let y = hut(o, 24, 0); F(o, 'goblin', 24, 0.45); F(o, 'goblin', 24, y + 0.45);
+    q(o, 'One Good Fling', ['bristle', 'cobble'], { area: 0, tip: 'ONE HUT, TWO GOBLINS. CAN YOU DO IT WITH ONE HERO?' }); }
+  { const o = L(); keg(o, 23.2, 0); keg(o, 23.2, 0.8); F(o, 'goblin', 24.3, 0.45); keg(o, 25.4, 0); let y = hut(o, 27, 0); F(o, 'goblin', 27, 0.45); F(o, 'imp', 27, y + 0.4);
+    q(o, 'Keg Pop', ['wick', 'bristle'], { area: 0, goal: { k: 'kegs' }, tip: 'WICK SETS THE KEGS OFF. ONE SPARK DOES IT ALL' }); }
+  { const o = L(); let y = blocks(o, 24, 0, 4); F(o, 'imp', 24, y + 0.4); y = hut(o, 26.6, 0); F(o, 'goblin', 26.6, 0.45); F(o, 'goblin', 26.6, y + 0.45);
+    q(o, 'Topple Tower', ['puff', 'cobble'], { area: 0, tip: 'PUSH THE TALL TOWER OVER ONTO THE HUT' }); }
+  { const o = L(); blocks(o, 23.4, 0, 2, 'stone'); let y = hut(o, 25.6, 0); sign(o, 25.6, y); F(o, 'goblin', 25.6, 0.45); F(o, 'goblin', 27.6, 0.45); P(o, 'post', 28.6, 0.95);
+    q(o, 'Toll Sign', ['cobble', 'bristle', 'wick'], { area: 0, goal: { k: 'sign' }, tip: 'KNOCK THE TOLL SIGN DOWN AS WELL' }); }
+  { const o = L(); P(o, 'pillar', 24, 0.75, 'stone'); P(o, 'pillar', 26.6, 0.75, 'stone'); keyst(o, 25.3, 1.5, 2.6); P(o, 'slab', 24, 1.75, 'stone'); P(o, 'slab', 26.6, 1.75, 'stone');
+    F(o, 'goblin', 25.3, 0.45); F(o, 'goblin', 24, 2.45); F(o, 'imp', 26.6, 2.4);
+    q(o, 'Keystone Arch', ['bristle', 'cobble'], { area: 0, tip: 'BREAK THE GOLD-RUNE KEYSTONE AND THE ARCH COMES DOWN' }); }
+  // set 2: Frostfen (area 4), ice and icicles
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = hut(o, 25, d); F(o, 'goblin', 25, d + 0.45); icicle(o, 24.6, y - 0.34); icicle(o, 25.4, y - 0.34); y = hut(o, 28.2, d, 'ice'); F(o, 'goblin', 28.2, d + 0.45); icicle(o, 28.2, y - 0.34);
+    q(o, 'Icicle Drop', ['bristle', 'cobble'], { area: 4, icy: true, tip: 'SHAKE THE HUTS AND THE ICICLES FALL ON THE GOBLINS' }); }
+  { const o = L(); const d = deck(o, 26, 8, 1.2); F(o, 'goblin', 26.4, d + 0.45); F(o, 'goblin', 27.4, d + 0.45); F(o, 'imp', 28.4, d + 0.4); P(o, 'block', 25.2, d + 0.5, 'ice');
+    q(o, 'Slippery Slide', ['shellby', 'puff'], { area: 4, icy: true, tip: 'THE ROAD IS ICE: SHOVE THEM ALL OFF THE END' }); }
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = blocks(o, 25.6, d, 3, 'ice'); F(o, 'goblin', 25.6, y + 0.45); y = hut(o, 27.8, d, 'ice'); F(o, 'imp', 27.8, d + 0.4); F(o, 'goblin', 27.8, y + 0.45);
+    q(o, 'Ice Tower', ['cobble', 'wick', 'bristle'], { area: 4, icy: true, tip: 'ICE SHATTERS UNDER A HEAVY HERO' }); }
+  { const o = L(); const d = deck(o, 27, 10, 1.2); let y = hut(o, 24.6, d, 'ice'); F(o, 'goblin', 24.6, d + 0.45); P(o, 'tall', 27, d + 1.5); F(o, 'goblin', 28.1, d + 0.45); F(o, 'imp', 28.1, d + 1.25);
+    lever(o, 29.75, d, 'port', { px: 28.65, py: d + 3.3, hw: 0.62, hh: 0.85 });
+    q(o, 'Frozen Portcullis', ['bristle', 'cobble', 'lily'], { area: 4, icy: true, tip: 'HIT THE LEVER AT THE BACK AND THE PORTCULLIS DROPS' }); }
+  { const o = L(); const d = deck(o, 27.5, 10, 1.2); P(o, 'tall', 24.4, d + 1.5); P(o, 'tall', 27.6, d + 1.5); P(o, 'long', 26, d + 3.18); [25.2, 26.0, 26.8].forEach((x) => icicle(o, x, d + 3.0)); F(o, 'ogre', 26.1, d + 0.8); F(o, 'goblin', 26, d + 3.81);
+    q(o, 'Ogre On Ice', ['cobble', 'shellby', 'bristle'], { area: 4, icy: true, tip: 'THE OGRE BLOCKS FROM THE FRONT. DROP THE ICICLES ON HIM' }); }
+  // set 3: Bramble Bog (area 5), bubbles, pads, mud, floods
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = hut(o, 25, d); F(o, 'goblin', 25, d + 0.45, B); F(o, 'goblin', 25, y + 0.45, B); F(o, 'imp', 28, d + 0.4);
+    q(o, 'Pop the Bubble', ['bristle', 'cobble', 'lily'], { area: 5, tip: 'A BUBBLE TAKES THE FIRST HIT. BRISTLE POPS LOTS AT ONCE' }); }
+  { const o = L(); let t = raft(o, 23.4, 4.0, { lily: true, amp: 0.05 }); let y = hut(o, 23.4, t); F(o, 'goblin', 23.4, t + 0.45); F(o, 'goblin', 23.4, y + 0.45);
+    q(o, 'Sinking Pad', ['cobble', 'shellby'], { area: 5, riverFrom: 9, goal: { k: 'washed', n: 1 }, tip: 'HEAVY HEROES SINK THE LILY PAD' }); }
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = hut(o, 24.6, d); F(o, 'goblin', 24.6, d + 0.45); y = blocks(o, 27.6, d, 2); F(o, 'mossback', 27.6, y + 0.62);
+    q(o, 'Mud Hut', ['shellby', 'bristle', 'cobble'], { area: 5, mud: true, tip: 'MUD STOPS YOUR HEROES DEAD. HIT THE FORT FIRST TIME' }); }
+  { const o = L(); const d = deck(o, 27, 10, 1.2); shamanHut(o, 25, d); F(o, 'goblin', 28, d + 0.45); P(o, 'post', 28.9, d + 0.95);
+    q(o, 'Shaman\'s Hut', ['wick', 'cobble', 'lily'], { area: 5, tip: 'THE SHAMAN HEALS. BURN HIS HUT DOWN' }); }
+  { const o = L(); const d = deck(o, 28, 10, 1.2); let y = hut(o, 24.6, d); F(o, 'goblin', 24.6, d + 0.45); y = hut(o, 24.6, y); F(o, 'imp', 24.6, y + 0.4); F(o, 'goblin', 26.8, d + 0.45);
+    o.ground.push({ x: 28.6, y: d + 1.4, w: 1.0, h: 2.8, look: 'stone' }); lever(o, 28.6, d + 2.8, 'flood', { x0: 22.6, x1: 28.1, base: d, top: d + 2.8 });
+    q(o, 'Sluice Flood', ['bristle', 'cobble'], { area: 5, tip: 'HIT THE LEVER ON THE PILLAR AND THE BOG FLOODS IN' }); }
+  // set 4: Cogwheel Mill (area 6), gears, shelves, lifts, levers
+  { const o = L(); const d = deck(o, 27, 10, 1.2); let y = hut(o, 24.4, d); F(o, 'goblin', 24.4, d + 0.45); gear(o, 26.8, d + 0.9, 0.85, 1.6); y = hut(o, 29, d); F(o, 'goblin', 29, d + 0.45); F(o, 'imp', 29, y + 0.4);
+    q(o, 'One Gear', ['bristle', 'cobble'], { area: 6, tip: 'LAND ON THE GEAR AND IT FLINGS YOU ON' }); }
+  { const o = L(); const d = deck(o, 27, 10, 1.2); let t = mover(o, 26, d + 2.2, 3.0, 1.0, 4.0); F(o, 'goblin', 26, t + 0.45); F(o, 'goblin', 26.8, t + 0.45); F(o, 'imp', 29.4, d + 0.4);
+    q(o, 'Shelf Shot', ['lily', 'bristle', 'cobble'], { area: 6, tip: 'THE SHELF SLIDES. TIME IT, OR YANK THEM OFF WITH LILY' }); }
+  { const o = L(); const d = deck(o, 27, 11, 1.2); const t = lift(o, 24.4, 29.4, d + 0.6, d + 4.0, 1.8); F(o, 'goblin', 24.4, t + 0.45); F(o, 'goblin', 29.4, t + 0.45); P(o, 'tall', 26.9, d + 1.5, 'stone'); F(o, 'imp', 26.9, d + 3.4);
+    q(o, 'Pulley Pop', ['cobble', 'bristle', 'shellby'], { area: 6, tip: 'DROP A HEAVY HERO ON ONE LIFT AND THE OTHER FLIES UP' }); }
+  { const o = L(); const d = deck(o, 28, 11, 1.2); P(o, 'tall', 27.6, d + 1.5); P(o, 'tall', 30.4, d + 1.5); P(o, 'long', 29, d + 3.18); F(o, 'mossback', 29, d + 0.62); F(o, 'goblin', 29, d + 3.81);
+    lever(o, 24.4, d, 'log', { px: 29, py: d + 6.4, len: 5.0, side: 1, from: 95 });
+    q(o, 'Swinging Log', ['bristle', 'cobble'], { area: 6, tip: 'HIT THE LEVER AT THE FRONT AND THE BIG LOG SWINGS THROUGH' }); }
+  { const o = L(); const d = deck(o, 30, 16, 1.2); let y = hut(o, 24.6, d); F(o, 'goblin', 24.6, d + 0.45); F(o, 'goblin', 24.6, y + 0.45); gate(o, 28.2, d, 3.0, 1.5);
+    y = hut(o, 31.8, d); F(o, 'goblin', 31.8, d + 0.45); keg(o, 33.6, d); F(o, 'imp', 31.8, y + 0.4);
+    q(o, 'Two Little Forts', ['wick', 'cobble', 'bristle', 'puff'], { area: 6, goal: { k: 'kegs' }, tip: 'CLEAR THE FIRST FORT AND THE GATE OPENS ON THE SECOND' }); }
+  // set 5: Cloudspan (area 7), gusts, the gorge and rope bridges
+  { const o = L(); let t = cliff(o, 25, 1.2, 3.0); let y = hut(o, 25, t); F(o, 'goblin', 25, t + 0.45); F(o, 'goblin', 25, y + 0.45);
+    q(o, 'Gusty Gap', ['bristle', 'cobble'], Object.assign({ wind: 0.4, gust: { per: 5, str: 3.0 }, tip: 'WATCH THE WIND FLAG. FLING BETWEEN THE GUSTS' }, CS)); }
+  { const o = L(); let t = cliff(o, 24.4, 1.4, 2.6); F(o, 'goblin', 24.4, t + 0.45); const t2 = cliff(o, 31, 1.4, 2.6); rope(o, 25.8, t, 29.6, t2); F(o, 'goblin', 27.7, t + 0.55); F(o, 'imp', 31, t2 + 0.4);
+    q(o, 'Rope Snap', ['wick', 'bristle', 'cobble'], Object.assign({ wind: 0.3, goal: { k: 'rope' }, tip: 'BURN THE ROPE BRIDGE AND ITS GOBLIN FALLS' }, CS)); }
+  { const o = L(); const t = cliff(o, 26, 1.4, 5.0); let y = blocks(o, 26, keyst(o, 26, t, 2.6), 2, 'stone'); F(o, 'mossback', 26, y + 0.62); F(o, 'goblin', 24.6, t + 0.45); F(o, 'goblin', 27.4, t + 0.45);
+    q(o, 'Crag Keystone', ['bristle', 'cobble'], Object.assign({ wind: 0.4, gust: { per: 6, str: 2.4 }, tip: 'THE KEYSTONE HOLDS THE WHOLE TOWER UP' }, CS)); }
+  { const o = L(); let t = cliff(o, 24.6, 1.0, 2.6); let y = hut(o, 24.6, t); F(o, 'goblin', 24.6, t + 0.45); const t2 = cliff(o, 31.4, 3.2, 2.6); y = hut(o, 31.4, t2); F(o, 'goblin', 31.4, t2 + 0.45); F(o, 'imp', 31.4, y + 0.4);
+    q(o, 'High Perch', ['thistle', 'cobble', 'bristle'], Object.assign({ wind: 0.5, gust: { per: 5, str: 2.6 }, tip: 'THE FAR CRAG IS HIGH. THISTLE GLIDES THERE' }, CS)); }
+  { const o = L(); let t = cliff(o, 24.6, 1.2, 3.0); keg(o, 23.8, t); let y = hut(o, 25.2, t); F(o, 'goblin', 25.2, t + 0.45); F(o, 'goblin', 25.2, y + 0.45);
+    const t2 = cliff(o, 32, 2.0, 3.6); rope(o, 26.1, t, 30.2, t2); F(o, 'goblin', 28.1, (t + t2) / 2 + 0.55); y = hut(o, 32, t2, 'stone'); F(o, 'mossback', 32, t2 + 0.62); keg(o, 32, y);
+    q(o, 'Sky Market Run', ['wick', 'cobble', 'bristle', 'lily'], Object.assign({ wind: 0.4, gust: { per: 5.5, str: 2.6 }, goal: { k: 'kegs' }, tip: 'THE LAST TRICK BRIDGE: KEGS, ROPES AND GUSTS' }, CS)); }
+  QK.forEach((lv, j) => { wend[200 + j] = lv; });
+  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area < 4 ? lv.area : lv.area === 5 || lv.area === 7 ? 1 : lv.area === 6 ? 0 : 3; } });
   out.wend = wend;
   out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;
@@ -1901,14 +1965,14 @@ const WEND_BONUS = { 18: 2, 19: 13 }; // bonus fort -> the bridge to beat first
 const WEND_AREAS = [['FROSTFEN FALLS', 1], ['BRAMBLE BOG', 5], ['COGWHEEL MILL', 9], ['CLOUDSPAN HEIGHTS', 13]];
 const wendLv = (i) => LEVELS.wend[i - W0];
 const isWend = (i) => i >= W0;
-function wendOpen(i) { const k = i - W0; if (params.has('all')) return !!LEVELS.wend[k];
+function wendOpen(i) { const k = i - W0; if (k >= 200) return quickOpen(i); if (params.has('all')) return !!LEVELS.wend[k];
   if (!LEVELS.wend[k]) return false;
   if (WEND_SECRET[k] != null) return (SAVE.stars[W0 + WEND_SECRET[k]] || 0) >= 3;
   if (WEND_BONUS[k] != null) return (SAVE.stars[W0 + WEND_BONUS[k]] || 0) > 0;
   return k === 0 ? wendReached() : (SAVE.stars[W0 + k - 1] || 0) > 0; }
 const wendReached = () => params.has('all') || (SAVE.stars[LEVELS.length - 1] || 0) > 0; // past the Ferryman's Toll
-function wendLabel(i) { const k = i - W0; const lv = LEVELS.wend[k]; if (WEND_SECRET[k] != null) return 'SECRET BRIDGE'; if (WEND_BONUS[k] != null) return 'BONUS FORT'; return 'BRIDGE ' + (5 + Math.floor(k / 4)) + '-' + (k % 4 + 1); }
-function wendNext(i) { const k = i - W0; if (k >= 15 || WEND_SECRET[k] != null || WEND_BONUS[k] != null) return null; return wendOpen(i + 1) ? i + 1 : null; }
+function wendLabel(i) { const k = i - W0; if (k >= 200) return quickLabel(i); const lv = LEVELS.wend[k]; if (WEND_SECRET[k] != null) return 'SECRET BRIDGE'; if (WEND_BONUS[k] != null) return 'BONUS FORT'; return 'BRIDGE ' + (5 + Math.floor(k / 4)) + '-' + (k % 4 + 1); }
+function wendNext(i) { const k = i - W0; if (k >= 200) return quickNext(i); if (k >= 15 || WEND_SECRET[k] != null || WEND_BONUS[k] != null) return null; return wendOpen(i + 1) ? i + 1 : null; }
 function toWend(sel) { G.scene = 'wend'; G.wendSel = sel != null ? sel : (G.wendSel != null ? G.wendSel : W0); G.S = null; G.result = null; G.wendWalk = null; G.menu = null; musicPlay('map'); }
 function wendStars() { let n = 0; Object.keys(WEND_PTS).forEach((k) => { n += SAVE.stars[W0 + +k] || 0; }); return n; }
 function wendPress(btn) {
@@ -1959,9 +2023,53 @@ function drawWendSign(u) {
   outlinedText('BEYOND THE WEND', x - 8 * u, y + bs / 2, 13 * u, '#fff8ec', 'right');
 }
 
+// TRICK BRIDGES (v4.5, Philip 6 Dec: "make 25 more levels"): 25 quick one-trick bridges in 5 sets of 5, game index 300 + j (LEVELS.wend[200 + j]).
+// A grid of painted cards like a level box: each row is one area (its painted backdrop on the card), each card a bridge.
+const Q0 = W0 + 200, QN = 25;
+const QSETS = [['MILLRACE', 0], ['FROSTFEN FALLS', 4], ['BRAMBLE BOG', 5], ['COGWHEEL MILL', 6], ['CLOUDSPAN HEIGHTS', 7]];
+const isQuick = (i) => i >= Q0 && i < Q0 + QN;
+function quickOpen(i) { const j = i - Q0; if (!LEVELS.wend[200 + j]) return false; if (params.has('all')) return true; return j === 0 ? true : (SAVE.stars[i - 1] || 0) > 0; }
+const quickLabel = (i) => 'TRICK BRIDGE ' + (i - Q0 + 1);
+const quickNext = (i) => (i - Q0 < QN - 1 && quickOpen(i + 1) ? i + 1 : null);
+function quickStars() { let n = 0; for (let j = 0; j < QN; j++) n += SAVE.stars[Q0 + j] || 0; return n; }
+function toQuick(sel) { G.scene = 'quick'; G.quickSel = sel != null ? sel : (G.quickSel != null ? G.quickSel : (() => { let s = Q0; for (let j = 0; j < QN; j++) if (quickOpen(Q0 + j)) s = Q0 + j; return s; })()); G.S = null; G.result = null; G.menu = null; musicPlay('map'); }
+function quickPress(btn) {
+  const j = G.quickSel - Q0; const go = (d) => { const n = j + d; if (n >= 0 && n < QN) { G.quickSel = Q0 + n; sfx('tick'); } };
+  if (btn === 'left') go(-1); else if (btn === 'right') go(1); else if (btn === 'up') go(-5); else if (btn === 'down') go(5);
+  else if (btn === 'a') { if (quickOpen(G.quickSel)) { sfx('chime'); startLevel(G.quickSel); } else sfx('back'); }
+  else if (btn === 'b' || btn === 'rt') { sfx('back'); G.scene = 'map'; G.walk = null; }
+}
+function drawQuick() {
+  const u = Math.max(0.62, Math.min(1.2, Math.min(W / 900, H / 640)));
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3d2a4a'); g.addColorStop(1, '#1f1830'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  plaque(W / 2 - 230 * u, 12, 460 * u, 50 * u, { wood: '#7a4a2a' }); text('TRICK BRIDGES', W / 2, 12 + 26 * u, 24 * u);
+  outlinedText(quickStars() + ' / ' + QN * 3, W - 64 * u, 38 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 37 * u, 12 * u, '#f5c542', 2);
+  const top = 74 * u, bot = H - 74 * u, lw = Math.min(150 * u, W * 0.2), gx0 = 12 + lw, gw = W - gx0 - 12, rows = QSETS.length;
+  const rh = (bot - top) / rows, cw = Math.min(gw / 5, rh * 1.55), ch = Math.min(rh, cw / 1.55); const ox = gx0 + (gw - cw * 5) / 2;
+  QSETS.forEach(([name, area], r) => { const y = top + r * rh + (rh - ch) / 2;
+    text(name, 12 + lw / 2, y + ch / 2, Math.min(14 * u, lw / 9), '#fff1d6', 'center', '800', lw - 8);
+    for (let c = 0; c < 5; c++) { const j = r * 5 + c, i = Q0 + j, lv = LEVELS.wend[200 + j]; if (!lv) continue; const x = ox + c * cw + 4, w = cw - 8, h = ch - 8, open = quickOpen(i), sel = G.quickSel === i;
+      ctx.save(); ctx.beginPath(); ctx.roundRect(x, y + 4, w, h, 10 * u); ctx.clip(); const bg = SPR['bg_' + area];
+      if (bg) { const k = Math.max(w / bg.width, h / bg.height); ctx.drawImage(bg, x + (w - bg.width * k) / 2, y + 4 + (h - bg.height * k) / 2, bg.width * k, bg.height * k); } else { ctx.fillStyle = (AREAS[area] && AREAS[area].hill) || '#776'; ctx.fillRect(x, y + 4, w, h); }
+      ctx.fillStyle = open ? 'rgba(20,10,20,0.28)' : 'rgba(20,10,30,0.66)'; ctx.fillRect(x, y + 4, w, h); ctx.restore();
+      ctx.lineWidth = sel ? 4 * u : 2.5 * u; ctx.strokeStyle = sel ? '#f5c542' : '#2a1a14'; ctx.beginPath(); ctx.roundRect(x, y + 4, w, h, 10 * u); ctx.stroke();
+      outlinedText(open ? String(j + 1) : '?', x + w / 2, y + 4 + h * 0.4, Math.min(26 * u, h * 0.36), '#fff8ec');
+      const st = SAVE.stars[i] || 0; if (open) for (let s = 0; s < 3; s++) star(ctx, x + w / 2 + (s - 1) * Math.min(16 * u, w * 0.2), y + 4 + h * 0.78, Math.min(7 * u, h * 0.1), s < st ? '#f5c542' : '#d8c8b0', 1.5);
+      G.buttons.push({ id: 'qcard' + j, x, y: y + 4, w, h, fn: () => { if (!open) { sfx('back'); return; } if (G.quickSel === i) quickPress('a'); else { G.quickSel = i; sfx('tick'); } } }); } });
+  const lv = LEVELS.wend[G.quickSel - W0]; plaque(W / 2 - 260 * u, H - 66 * u, 520 * u, 58 * u);
+  if (lv) { text(quickLabel(G.quickSel) + ': ' + lv.name.toUpperCase() + (SAVE.best[G.quickSel] ? '   BEST ' + SAVE.best[G.quickSel].toLocaleString('en-GB') : ''), W / 2, H - 50 * u, 15 * u, INK, 'center', '800', 490 * u);
+    text(lv.goal ? '3RD STAR: ' + GOALS[lv.goal.k](lv.goal) : '', W / 2, H - 32 * u, 12 * u, '#7a3b3b', 'center', '800', 490 * u); }
+  text(IS_TOUCH ? 'TAP A CARD, TAP AGAIN TO PLAY' : PAD.used ? 'A: PLAY  B: BACK TO THE RIVER WEND' : 'SPACE: PLAY  ESC: BACK TO THE RIVER WEND', W / 2, H - 16 * u, 10 * u, '#5a3150', 'center', '800', 490 * u);
+  arcadeButton('quickback', 12, 12, Math.round(50 * u), 'dark', (k) => { ctx.beginPath(); ctx.moveTo(k * 0.7, -k); ctx.lineTo(-k * 0.6, 0); ctx.lineTo(k * 0.7, k); ctx.stroke(); }, () => quickPress('b'));
+}
+// on the river map: the way in to the Trick Bridges (under the Beyond the Wend sign)
+function drawQuickSign(u) { const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6 + (wendReached() || params.has('all') ? bs + 22 * u : 0);
+  arcadeButton('toquick', x, y, bs, 'orange', (k) => star(ctx, 0, 0, k * 1.1, '#fff8ec', 0), () => { sfx('chime'); toQuick(); });
+  outlinedText('TRICK BRIDGES' + (PAD.used ? ' (RT)' : IS_TOUCH ? '' : ' (T)'), x - 8 * u, y + bs / 2, 13 * u, '#fff8ec', 'right'); }
+
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.4';
+const VERSION = 'v4.5';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -2041,7 +2149,7 @@ window.addEventListener('resize', resize);
 
 // ---------- level flow ----------
 function levelAt(i) { return i >= W0 ? LEVELS.wend[i - W0] : i === DAILY ? G.dailyLevel : i === WEEKLY ? G.weeklyLevel : i === GAUNTLET ? G.gauntletLevel : LEVELS[i]; }
-const needsTeam = (i) => (i >= 6 || i === WEEKLY) && !params.has('level');
+const needsTeam = (i) => ((i >= 6 && !isQuick(i)) || i === WEEKLY) && !params.has('level');
 function startLevel(i, team) { G.mapChecked = false;
   if (!team && needsTeam(i)) { openTeam(i); return; }
   G.li = i; let lv = levelAt(i); if (team) lv = Object.assign({}, lv, { heroes: team }); G.lastTeam = team || null; const B = SAVE.boosts || {}; G.boostsOn = Object.assign({}, B); SAVE.boosts = {}; save(); // shop boosts last one bridge
@@ -2160,7 +2268,7 @@ function endLevel(won) {
   SAVE.acorns = (SAVE.acorns || 0) + earned;
   save(); sfx(won ? 'win' : 'lose');
   G.result = { won, stars, got, bonus, t: 0, score: S.score, shown: 0, acorns: earned, goal: lv.goal ? GOALS[lv.goal.k](lv.goal) : '', jobs, notes, gauntlet: i === GAUNTLET };
-  G.menu = menu || (won ? (i >= W0 ? (wendNext(i) ? ['NEXT BRIDGE', 'TRY AGAIN', 'WEND MAP'] : ['WEND MAP', 'TRY AGAIN']) : !special(i) && i < LEVELS.length - 1 && unlocked(i + 1) ? ['NEXT BRIDGE', 'TRY AGAIN', 'RIVER MAP'] : ['RIVER MAP', 'TRY AGAIN']) : ['TRY AGAIN', i >= W0 ? 'WEND MAP' : 'RIVER MAP']);
+  G.menu = menu || (won ? (i >= W0 ? (wendNext(i) ? ['NEXT BRIDGE', 'TRY AGAIN', i >= Q0 ? 'TRICK BRIDGES' : 'WEND MAP'] : [i >= Q0 ? 'TRICK BRIDGES' : 'WEND MAP', 'TRY AGAIN']) : !special(i) && i < LEVELS.length - 1 && unlocked(i + 1) ? ['NEXT BRIDGE', 'TRY AGAIN', 'RIVER MAP'] : ['RIVER MAP', 'TRY AGAIN']) : ['TRY AGAIN', i >= Q0 ? 'TRICK BRIDGES' : i >= W0 ? 'WEND MAP' : 'RIVER MAP']);
   if (!G.plain && bestShot()) G.menu.splice(Math.min(1, G.menu.length), 0, 'WATCH BEST SHOT'); G.resultMenu = G.menu.slice();
   G.sel = 0;
 }
@@ -2272,6 +2380,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyM') { SAVE.sound = !SAVE.sound; setMuted(!SAVE.sound); save(); }
   else if (key === 'GamepadLeftShoulder' || k === 'KeyQ') press('lb');
   else if (key === 'GamepadRightShoulder' || k === 'KeyE') press('rb');
+  else if (key === 'GamepadRightTrigger' || k === 'KeyT') press('rt');
   else if (ACT.up.includes(k) || ACT.up.includes(key)) press('up');
   else if (ACT.down.includes(k) || ACT.down.includes(key)) press('down');
   else if (ACT.left.includes(k) || ACT.left.includes(key)) press('left');
@@ -2285,7 +2394,7 @@ function pollPad(dt) {
   const pads = navigator.getGamepads ? navigator.getGamepads() : []; let p = null; for (const q of pads) if (q && q.connected) { p = q; break; }
   if (!p) { PAD.ax = PAD.ay = 0; return; }
   const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
-  const map = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, start: 9, back: 8, up: 12, down: 13, left: 14, right: 15 };
+  const map = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, rt: 7, start: 9, back: 8, up: 12, down: 13, left: 14, right: 15 };
   for (const n in map) { const v = b(map[n]); if (v && !PAD.prev[n]) { audioInit(); press(n === 'back' ? 'y' : n); } PAD.prev[n] = v; }
   const ax = Math.abs(p.axes[0]) > 0.25 ? p.axes[0] : 0, ay = Math.abs(p.axes[1]) > 0.25 ? p.axes[1] : 0; PAD.ax = ax; PAD.ay = ay;
   // stick as menu arrows
@@ -2303,6 +2412,7 @@ function press(btn) {
   if (G.scene === 'intro') { if (btn === 'a' || btn === 'right') { G.introI++; G.introT2 = 0; sfx('tick'); } else if (btn === 'b' || btn === 'start') G.introI = 99; if (G.introI >= INTRO.length) { G.scene = 'title'; titleMenu(); } return; }
   if (G.scene === 'map') return mapPress(btn);
   if (G.scene === 'wend') return wendPress(btn);
+  if (G.scene === 'quick') return quickPress(btn);
   if (G.scene === 'team') return teamPress(btn);
   if (G.scene === 'cottage') return cottagePress(btn);
   if (G.scene === 'book') return bookPress(btn);
@@ -2313,7 +2423,7 @@ function press(btn) {
     if (G.result || G.paused) return menuPress(btn);
     if (G.boonPick) { if (btn === 'left') { G.boonPick.sel = (G.boonPick.sel + 2) % 3; sfx('tick'); } else if (btn === 'right') { G.boonPick.sel = (G.boonPick.sel + 1) % 3; sfx('tick'); } else if (btn === 'a') pickBoon(G.boonPick.sel); else if (btn === 'x') rerollBoons(); return; }
     if (btn === 'a') { if (G.S.state === 'fly') { if (!usePower() && (G.S.flying[0] ? G.S.flying[0].getUserData().hitT : true)) G.ff = true; } else if (!G.kbAim && !G.aim.drag) { G.kbAim = true; sfx('stretch'); } else fire(); }
-    else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', G.li >= W0 ? 'WEND MAP' : 'RIVER MAP', soundLabel(), musicLabel()]; G.sel = 0; sfx('tick'); }
+    else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', G.li >= Q0 ? 'TRICK BRIDGES' : G.li >= W0 ? 'WEND MAP' : 'RIVER MAP', soundLabel(), musicLabel()]; G.sel = 0; sfx('tick'); }
     else if (btn === 'x') { startLevel(G.li, G.lastTeam || null); sfx('chime'); }
     else if (btn === 'y') { G.look = !G.look; sfx('tick'); }
     else if (btn === 'lb') swapHero('prev');
@@ -2337,7 +2447,7 @@ function menuPick(item) {
   else if (item === 'THE STORY') { G.scene = 'intro'; G.introI = 0; G.introT2 = 0; G.menu = null; }
   else if (item === 'CARRY ON') { G.paused = false; G.menu = null; }
   else if (item === 'START AGAIN' || item === 'TRY AGAIN') { G.paused = false; G.menu = null; startLevel(G.li, G.lastTeam || null); }
-  else if (item === 'RIVER MAP' || item === 'WEND MAP') { G.paused = false; G.menu = null; toMap(); }
+  else if (item === 'RIVER MAP' || item === 'WEND MAP' || item === 'TRICK BRIDGES') { G.paused = false; G.menu = null; toMap(); }
   else if (item === 'LEAVE THE SHOP') { G.shop = false; G.menu = null; }
   else if (G.shop && !G.shopTab && item !== 'HERO UPGRADES') { const it = SHOP.find((x) => item.startsWith(x.name)); if (it) { if ((SAVE.boosts || {})[it.k]) { sfx('back'); return; } if ((SAVE.acorns || 0) < it.cost) { sfx('back'); G.shopMsg = 'NOT ENOUGH ACORNS YET'; return; } SAVE.acorns -= it.cost; SAVE.boosts = SAVE.boosts || {}; SAVE.boosts[it.k] = true; save(); sfx('coin'); G.shopMsg = it.name + ' READY FOR YOUR NEXT BRIDGE'; G.menu = shopMenu(); } }
   else if (item === 'NEXT BRIDGE') { G.menu = null; startLevel(G.li >= W0 ? wendNext(G.li) : G.li + 1); }
@@ -2356,7 +2466,7 @@ function firstOpen() { for (let i = 0; i < LEVELS.length; i++) if (!(SAVE.stars[
 function shopMenu() { return SHOP.map((it) => it.name + ((SAVE.boosts || {})[it.k] ? '  (READY)' : '  ' + it.cost + ' ACORNS')).concat(['HERO UPGRADES', 'LEAVE THE SHOP']); }
 function upMenu() { return Object.keys(SIM.UPGRADES).map((h) => { const l = SAVE.up[h] || 0; return SIM.HERO[h].name + (l >= 3 ? '  GOLD (DONE)' : '  ' + SIM.UP_COST[l] + ' ACORNS'); }).concat(['BACK TO THE CART']); }
 function buyUpgrade(h) { const l = SAVE.up[h] || 0; if (l >= 3) { sfx('back'); return; } if (h === 'thistle' && !((SAVE.stars[5] || 0) > 0)) { sfx('back'); G.shopMsg = 'THISTLE JOINS AFTER GRUMBOLD\'S TOLL'; return; } const c = SIM.UP_COST[l]; if ((SAVE.acorns || 0) < c) { sfx('back'); G.shopMsg = 'NOT ENOUGH ACORNS YET'; return; } SAVE.acorns -= c; SAVE.up[h] = l + 1; save(); sfx('coin'); sfx('star'); G.shopMsg = SIM.HERO[h].name + ': ' + SIM.UPGRADES[h][l]; G.menu = upMenu(); }
-function toMap() { if (G.li >= W0 && G.scene !== 'title') { toWend(G.li); return; } G.scene = 'map'; if (!special(G.li)) G.mapSel = G.li; G.S = null; G.walk = null; G.result = null; musicPlay('map'); }
+function toMap() { if (G.li >= Q0 && G.scene !== 'title') { toQuick(G.li); return; } if (G.li >= W0 && G.scene !== 'title') { toWend(G.li); return; } G.scene = 'map'; if (!special(G.li)) G.mapSel = G.li; G.S = null; G.walk = null; G.result = null; musicPlay('map'); }
 function startGauntlet() { const pool = heroPool(); G.run = { k: 0, score: 0, seed: (Date.now() % 100000) + 7, heroes: [], boons: [], node: 'fort' }; for (let n = 0; n < 5; n++) G.run.heroes.push(pool[n % pool.length]); G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
 function mapPress(btn) {
   if (G.shop) { if (btn === 'b' || btn === 'x') { if (G.shopTab) { G.shopTab = null; G.menu = shopMenu(); G.sel = 0; } else { G.shop = false; G.menu = null; } sfx('back'); return; } return menuPress(btn); }
@@ -2368,6 +2478,7 @@ function mapPress(btn) {
   else if (btn === 'y') { sfx('chime'); G.dailyLevel = makeDailyLevel(); startLevel(DAILY); }
   else if (btn === 'lb') { sfx('chime'); G.weeklyLevel = makeWeeklyLevel(); startLevel(WEEKLY); }
   else if (btn === 'rb') { sfx('chime'); startGauntlet(); }
+  else if (btn === 'rt') { sfx('chime'); toQuick(); }
   else if (btn === 'start') { sfx('chime'); openCottage(); }
   else if (btn === 'b') { G.scene = 'title'; titleMenu(); sfx('back'); musicPlay('title'); }
 }
@@ -2921,7 +3032,7 @@ function drawMap() {
   if (!SAVE.weekly[weekKey().key]) { const pk = (G.t * 0.8) % 1; ctx.strokeStyle = 'rgba(245,197,66,' + (1 - pk) * 0.8 + ')'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(lx + bs / 2, by - (bs + 20 * u) * 2 + bs / 2, bs * (0.5 + pk * 0.3), 0, 7); ctx.stroke(); }
   arcadeButton('cottage', lx, by, bs, 'green', imgIcon('ic_cottage'), () => mapPress('start')); mapButtonLife(u, G.t, bs, lx, by); outlinedText('COTTAGE', lx + bs / 2, by + bs + 8 * u, 12 * u, '#fff8ec');
   outlinedText(totalStars() + ' / ' + LEVELS.length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
-  drawWendSign(u);
+  drawWendSign(u); drawQuickSign(u);
   drawRetakeMsg(u);
   if (G.shop) drawShop(u);
 }
@@ -3053,6 +3164,7 @@ function render() {
   if (G.scene === 'title') { drawTitle(); filmPass(); return; }
   if (G.scene === 'map') { drawMap(); filmPass(); return; }
   if (G.scene === 'wend') { drawWend(); filmPass(); return; }
+  if (G.scene === 'quick') { drawQuick(); filmPass(); return; }
   if (G.scene === 'intro') { drawIntro(); filmPass(); return; }
   if (G.scene === 'team') { drawTeam(); filmPass(); return; }
   if (G.scene === 'cottage') { drawCottage(); filmPass(); return; }

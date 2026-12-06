@@ -375,7 +375,71 @@ const LEVELS = (function () {
     const t2 = cliff(o, 35, 2.2, 4.4); rope(o, 28.2, t, 32.8, t2); F(o, 'imp', 30.5, (t + t2) / 2 + 0.5);
     keg(o, 34, t2); y = hut(o, 35.6, t2); F(o, 'goblin', 35.6, t2 + 0.45); keg(o, 35.6, y); F(o, 'imp', 36.9, t2 + 0.4);
     wend[19] = fin(o, 'Cloud Market', ['wick', 'bristle', 'lily', 'puff'], Object.assign({ wind: 0.3, gust: { per: 6, str: 2.4 }, bonus: true, goal: { k: 'kegs' }, tip: 'A BONUS FORT: EVERY ACORN COUNTS DOUBLE HERE' }, CS)); }
-  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area === 5 || lv.area === 7 ? 1 : lv.area === 6 ? 0 : 3; } });
+  // ---------- TRICK BRIDGES (v4.5, Philip 6 Dec: "25 more levels"): quick one-trick bridges, 5 sets of 5, game index 300 + j (wend[200 + j]) ----------
+  const QK = []; const q = (o, name, heroes, extra) => QK.push(fin(o, name, heroes.concat(heroes.slice(0, 1)), Object.assign({ quick: true, goal: { k: 'spare', n: 1 } }, extra)));
+  // set 1: Millrace (area 0), the basics
+  { const o = L(); let y = hut(o, 24, 0); F(o, 'goblin', 24, 0.45); F(o, 'goblin', 24, y + 0.45);
+    q(o, 'One Good Fling', ['bristle', 'cobble'], { area: 0, tip: 'ONE HUT, TWO GOBLINS. CAN YOU DO IT WITH ONE HERO?' }); }
+  { const o = L(); keg(o, 23.2, 0); keg(o, 23.2, 0.8); F(o, 'goblin', 24.3, 0.45); keg(o, 25.4, 0); let y = hut(o, 27, 0); F(o, 'goblin', 27, 0.45); F(o, 'imp', 27, y + 0.4);
+    q(o, 'Keg Pop', ['wick', 'bristle'], { area: 0, goal: { k: 'kegs' }, tip: 'WICK SETS THE KEGS OFF. ONE SPARK DOES IT ALL' }); }
+  { const o = L(); let y = blocks(o, 24, 0, 4); F(o, 'imp', 24, y + 0.4); y = hut(o, 26.6, 0); F(o, 'goblin', 26.6, 0.45); F(o, 'goblin', 26.6, y + 0.45);
+    q(o, 'Topple Tower', ['puff', 'cobble'], { area: 0, tip: 'PUSH THE TALL TOWER OVER ONTO THE HUT' }); }
+  { const o = L(); blocks(o, 23.4, 0, 2, 'stone'); let y = hut(o, 25.6, 0); sign(o, 25.6, y); F(o, 'goblin', 25.6, 0.45); F(o, 'goblin', 27.6, 0.45); P(o, 'post', 28.6, 0.95);
+    q(o, 'Toll Sign', ['cobble', 'bristle', 'wick'], { area: 0, goal: { k: 'sign' }, tip: 'KNOCK THE TOLL SIGN DOWN AS WELL' }); }
+  { const o = L(); P(o, 'pillar', 24, 0.75, 'stone'); P(o, 'pillar', 26.6, 0.75, 'stone'); keyst(o, 25.3, 1.5, 2.6); P(o, 'slab', 24, 1.75, 'stone'); P(o, 'slab', 26.6, 1.75, 'stone');
+    F(o, 'goblin', 25.3, 0.45); F(o, 'goblin', 24, 2.45); F(o, 'imp', 26.6, 2.4);
+    q(o, 'Keystone Arch', ['bristle', 'cobble'], { area: 0, tip: 'BREAK THE GOLD-RUNE KEYSTONE AND THE ARCH COMES DOWN' }); }
+  // set 2: Frostfen (area 4), ice and icicles
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = hut(o, 25, d); F(o, 'goblin', 25, d + 0.45); icicle(o, 24.6, y - 0.34); icicle(o, 25.4, y - 0.34); y = hut(o, 28.2, d, 'ice'); F(o, 'goblin', 28.2, d + 0.45); icicle(o, 28.2, y - 0.34);
+    q(o, 'Icicle Drop', ['bristle', 'cobble'], { area: 4, icy: true, tip: 'SHAKE THE HUTS AND THE ICICLES FALL ON THE GOBLINS' }); }
+  { const o = L(); const d = deck(o, 26, 8, 1.2); F(o, 'goblin', 26.4, d + 0.45); F(o, 'goblin', 27.4, d + 0.45); F(o, 'imp', 28.4, d + 0.4); P(o, 'block', 25.2, d + 0.5, 'ice');
+    q(o, 'Slippery Slide', ['shellby', 'puff'], { area: 4, icy: true, tip: 'THE ROAD IS ICE: SHOVE THEM ALL OFF THE END' }); }
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = blocks(o, 25.6, d, 3, 'ice'); F(o, 'goblin', 25.6, y + 0.45); y = hut(o, 27.8, d, 'ice'); F(o, 'imp', 27.8, d + 0.4); F(o, 'goblin', 27.8, y + 0.45);
+    q(o, 'Ice Tower', ['cobble', 'wick', 'bristle'], { area: 4, icy: true, tip: 'ICE SHATTERS UNDER A HEAVY HERO' }); }
+  { const o = L(); const d = deck(o, 27, 10, 1.2); let y = hut(o, 24.6, d, 'ice'); F(o, 'goblin', 24.6, d + 0.45); P(o, 'tall', 27, d + 1.5); F(o, 'goblin', 28.1, d + 0.45); F(o, 'imp', 28.1, d + 1.25);
+    lever(o, 29.75, d, 'port', { px: 28.65, py: d + 3.3, hw: 0.62, hh: 0.85 });
+    q(o, 'Frozen Portcullis', ['bristle', 'cobble', 'lily'], { area: 4, icy: true, tip: 'HIT THE LEVER AT THE BACK AND THE PORTCULLIS DROPS' }); }
+  { const o = L(); const d = deck(o, 27.5, 10, 1.2); P(o, 'tall', 24.4, d + 1.5); P(o, 'tall', 27.6, d + 1.5); P(o, 'long', 26, d + 3.18); [25.2, 26.0, 26.8].forEach((x) => icicle(o, x, d + 3.0)); F(o, 'ogre', 26.1, d + 0.8); F(o, 'goblin', 26, d + 3.81);
+    q(o, 'Ogre On Ice', ['cobble', 'shellby', 'bristle'], { area: 4, icy: true, tip: 'THE OGRE BLOCKS FROM THE FRONT. DROP THE ICICLES ON HIM' }); }
+  // set 3: Bramble Bog (area 5), bubbles, pads, mud, floods
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = hut(o, 25, d); F(o, 'goblin', 25, d + 0.45, B); F(o, 'goblin', 25, y + 0.45, B); F(o, 'imp', 28, d + 0.4);
+    q(o, 'Pop the Bubble', ['bristle', 'cobble', 'lily'], { area: 5, tip: 'A BUBBLE TAKES THE FIRST HIT. BRISTLE POPS LOTS AT ONCE' }); }
+  { const o = L(); let t = raft(o, 23.4, 4.0, { lily: true, amp: 0.05 }); let y = hut(o, 23.4, t); F(o, 'goblin', 23.4, t + 0.45); F(o, 'goblin', 23.4, y + 0.45);
+    q(o, 'Sinking Pad', ['cobble', 'shellby'], { area: 5, riverFrom: 9, goal: { k: 'washed', n: 1 }, tip: 'HEAVY HEROES SINK THE LILY PAD' }); }
+  { const o = L(); const d = deck(o, 27, 9, 1.2); let y = hut(o, 24.6, d); F(o, 'goblin', 24.6, d + 0.45); y = blocks(o, 27.6, d, 2); F(o, 'mossback', 27.6, y + 0.62);
+    q(o, 'Mud Hut', ['shellby', 'bristle', 'cobble'], { area: 5, mud: true, tip: 'MUD STOPS YOUR HEROES DEAD. HIT THE FORT FIRST TIME' }); }
+  { const o = L(); const d = deck(o, 27, 10, 1.2); shamanHut(o, 25, d); F(o, 'goblin', 28, d + 0.45); P(o, 'post', 28.9, d + 0.95);
+    q(o, 'Shaman\'s Hut', ['wick', 'cobble', 'lily'], { area: 5, tip: 'THE SHAMAN HEALS. BURN HIS HUT DOWN' }); }
+  { const o = L(); const d = deck(o, 28, 10, 1.2); let y = hut(o, 24.6, d); F(o, 'goblin', 24.6, d + 0.45); y = hut(o, 24.6, y); F(o, 'imp', 24.6, y + 0.4); F(o, 'goblin', 26.8, d + 0.45);
+    o.ground.push({ x: 28.6, y: d + 1.4, w: 1.0, h: 2.8, look: 'stone' }); lever(o, 28.6, d + 2.8, 'flood', { x0: 22.6, x1: 28.1, base: d, top: d + 2.8 });
+    q(o, 'Sluice Flood', ['bristle', 'cobble'], { area: 5, tip: 'HIT THE LEVER ON THE PILLAR AND THE BOG FLOODS IN' }); }
+  // set 4: Cogwheel Mill (area 6), gears, shelves, lifts, levers
+  { const o = L(); const d = deck(o, 27, 10, 1.2); let y = hut(o, 24.4, d); F(o, 'goblin', 24.4, d + 0.45); gear(o, 26.8, d + 0.9, 0.85, 1.6); y = hut(o, 29, d); F(o, 'goblin', 29, d + 0.45); F(o, 'imp', 29, y + 0.4);
+    q(o, 'One Gear', ['bristle', 'cobble'], { area: 6, tip: 'LAND ON THE GEAR AND IT FLINGS YOU ON' }); }
+  { const o = L(); const d = deck(o, 27, 10, 1.2); let t = mover(o, 26, d + 2.2, 3.0, 1.0, 4.0); F(o, 'goblin', 26, t + 0.45); F(o, 'goblin', 26.8, t + 0.45); F(o, 'imp', 29.4, d + 0.4);
+    q(o, 'Shelf Shot', ['lily', 'bristle', 'cobble'], { area: 6, tip: 'THE SHELF SLIDES. TIME IT, OR YANK THEM OFF WITH LILY' }); }
+  { const o = L(); const d = deck(o, 27, 11, 1.2); const t = lift(o, 24.4, 29.4, d + 0.6, d + 4.0, 1.8); F(o, 'goblin', 24.4, t + 0.45); F(o, 'goblin', 29.4, t + 0.45); P(o, 'tall', 26.9, d + 1.5, 'stone'); F(o, 'imp', 26.9, d + 3.4);
+    q(o, 'Pulley Pop', ['cobble', 'bristle', 'shellby'], { area: 6, tip: 'DROP A HEAVY HERO ON ONE LIFT AND THE OTHER FLIES UP' }); }
+  { const o = L(); const d = deck(o, 28, 11, 1.2); P(o, 'tall', 27.6, d + 1.5); P(o, 'tall', 30.4, d + 1.5); P(o, 'long', 29, d + 3.18); F(o, 'mossback', 29, d + 0.62); F(o, 'goblin', 29, d + 3.81);
+    lever(o, 24.4, d, 'log', { px: 29, py: d + 6.4, len: 5.0, side: 1, from: 95 });
+    q(o, 'Swinging Log', ['bristle', 'cobble'], { area: 6, tip: 'HIT THE LEVER AT THE FRONT AND THE BIG LOG SWINGS THROUGH' }); }
+  { const o = L(); const d = deck(o, 30, 16, 1.2); let y = hut(o, 24.6, d); F(o, 'goblin', 24.6, d + 0.45); F(o, 'goblin', 24.6, y + 0.45); gate(o, 28.2, d, 3.0, 1.5);
+    y = hut(o, 31.8, d); F(o, 'goblin', 31.8, d + 0.45); keg(o, 33.6, d); F(o, 'imp', 31.8, y + 0.4);
+    q(o, 'Two Little Forts', ['wick', 'cobble', 'bristle', 'puff'], { area: 6, goal: { k: 'kegs' }, tip: 'CLEAR THE FIRST FORT AND THE GATE OPENS ON THE SECOND' }); }
+  // set 5: Cloudspan (area 7), gusts, the gorge and rope bridges
+  { const o = L(); let t = cliff(o, 25, 1.2, 3.0); let y = hut(o, 25, t); F(o, 'goblin', 25, t + 0.45); F(o, 'goblin', 25, y + 0.45);
+    q(o, 'Gusty Gap', ['bristle', 'cobble'], Object.assign({ wind: 0.4, gust: { per: 5, str: 3.0 }, tip: 'WATCH THE WIND FLAG. FLING BETWEEN THE GUSTS' }, CS)); }
+  { const o = L(); let t = cliff(o, 24.4, 1.4, 2.6); F(o, 'goblin', 24.4, t + 0.45); const t2 = cliff(o, 31, 1.4, 2.6); rope(o, 25.8, t, 29.6, t2); F(o, 'goblin', 27.7, t + 0.55); F(o, 'imp', 31, t2 + 0.4);
+    q(o, 'Rope Snap', ['wick', 'bristle', 'cobble'], Object.assign({ wind: 0.3, goal: { k: 'rope' }, tip: 'BURN THE ROPE BRIDGE AND ITS GOBLIN FALLS' }, CS)); }
+  { const o = L(); const t = cliff(o, 26, 1.4, 5.0); let y = blocks(o, 26, keyst(o, 26, t, 2.6), 2, 'stone'); F(o, 'mossback', 26, y + 0.62); F(o, 'goblin', 24.6, t + 0.45); F(o, 'goblin', 27.4, t + 0.45);
+    q(o, 'Crag Keystone', ['bristle', 'cobble'], Object.assign({ wind: 0.4, gust: { per: 6, str: 2.4 }, tip: 'THE KEYSTONE HOLDS THE WHOLE TOWER UP' }, CS)); }
+  { const o = L(); let t = cliff(o, 24.6, 1.0, 2.6); let y = hut(o, 24.6, t); F(o, 'goblin', 24.6, t + 0.45); const t2 = cliff(o, 31.4, 3.2, 2.6); y = hut(o, 31.4, t2); F(o, 'goblin', 31.4, t2 + 0.45); F(o, 'imp', 31.4, y + 0.4);
+    q(o, 'High Perch', ['thistle', 'cobble', 'bristle'], Object.assign({ wind: 0.5, gust: { per: 5, str: 2.6 }, tip: 'THE FAR CRAG IS HIGH. THISTLE GLIDES THERE' }, CS)); }
+  { const o = L(); let t = cliff(o, 24.6, 1.2, 3.0); keg(o, 23.8, t); let y = hut(o, 25.2, t); F(o, 'goblin', 25.2, t + 0.45); F(o, 'goblin', 25.2, y + 0.45);
+    const t2 = cliff(o, 32, 2.0, 3.6); rope(o, 26.1, t, 30.2, t2); F(o, 'goblin', 28.1, (t + t2) / 2 + 0.55); y = hut(o, 32, t2, 'stone'); F(o, 'mossback', 32, t2 + 0.62); keg(o, 32, y);
+    q(o, 'Sky Market Run', ['wick', 'cobble', 'bristle', 'lily'], Object.assign({ wind: 0.4, gust: { per: 5.5, str: 2.6 }, goal: { k: 'kegs' }, tip: 'THE LAST TRICK BRIDGE: KEGS, ROPES AND GUSTS' }, CS)); }
+  QK.forEach((lv, j) => { wend[200 + j] = lv; });
+  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = lv.area < 4 ? lv.area : lv.area === 5 || lv.area === 7 ? 1 : lv.area === 6 ? 0 : 3; } });
   out.wend = wend;
   out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;

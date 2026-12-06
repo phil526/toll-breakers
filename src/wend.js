@@ -13,14 +13,14 @@ const WEND_BONUS = { 18: 2, 19: 13 }; // bonus fort -> the bridge to beat first
 const WEND_AREAS = [['FROSTFEN FALLS', 1], ['BRAMBLE BOG', 5], ['COGWHEEL MILL', 9], ['CLOUDSPAN HEIGHTS', 13]];
 const wendLv = (i) => LEVELS.wend[i - W0];
 const isWend = (i) => i >= W0;
-function wendOpen(i) { const k = i - W0; if (params.has('all')) return !!LEVELS.wend[k];
+function wendOpen(i) { const k = i - W0; if (k >= 200) return quickOpen(i); if (params.has('all')) return !!LEVELS.wend[k];
   if (!LEVELS.wend[k]) return false;
   if (WEND_SECRET[k] != null) return (SAVE.stars[W0 + WEND_SECRET[k]] || 0) >= 3;
   if (WEND_BONUS[k] != null) return (SAVE.stars[W0 + WEND_BONUS[k]] || 0) > 0;
   return k === 0 ? wendReached() : (SAVE.stars[W0 + k - 1] || 0) > 0; }
 const wendReached = () => params.has('all') || (SAVE.stars[LEVELS.length - 1] || 0) > 0; // past the Ferryman's Toll
-function wendLabel(i) { const k = i - W0; const lv = LEVELS.wend[k]; if (WEND_SECRET[k] != null) return 'SECRET BRIDGE'; if (WEND_BONUS[k] != null) return 'BONUS FORT'; return 'BRIDGE ' + (5 + Math.floor(k / 4)) + '-' + (k % 4 + 1); }
-function wendNext(i) { const k = i - W0; if (k >= 15 || WEND_SECRET[k] != null || WEND_BONUS[k] != null) return null; return wendOpen(i + 1) ? i + 1 : null; }
+function wendLabel(i) { const k = i - W0; if (k >= 200) return quickLabel(i); const lv = LEVELS.wend[k]; if (WEND_SECRET[k] != null) return 'SECRET BRIDGE'; if (WEND_BONUS[k] != null) return 'BONUS FORT'; return 'BRIDGE ' + (5 + Math.floor(k / 4)) + '-' + (k % 4 + 1); }
+function wendNext(i) { const k = i - W0; if (k >= 200) return quickNext(i); if (k >= 15 || WEND_SECRET[k] != null || WEND_BONUS[k] != null) return null; return wendOpen(i + 1) ? i + 1 : null; }
 function toWend(sel) { G.scene = 'wend'; G.wendSel = sel != null ? sel : (G.wendSel != null ? G.wendSel : W0); G.S = null; G.result = null; G.wendWalk = null; G.menu = null; musicPlay('map'); }
 function wendStars() { let n = 0; Object.keys(WEND_PTS).forEach((k) => { n += SAVE.stars[W0 + +k] || 0; }); return n; }
 function wendPress(btn) {
