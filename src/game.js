@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.7';
+const VERSION = 'v3.8';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -85,7 +85,7 @@ function startLevel(i, team) { G.mapChecked = false;
   G.li = i; let lv = levelAt(i); if (team) lv = Object.assign({}, lv, { heroes: team }); G.lastTeam = team || null; const B = SAVE.boosts || {}; G.boostsOn = Object.assign({}, B); SAVE.boosts = {}; save(); // shop boosts last one bridge
   const cage = !G.plain && lv.cage && !special(i) ? Object.assign({}, lv.cage, { hold: heroPool()[Math.floor(Math.random() * heroPool().length)] }) : null; if (cage) lv = Object.assign({}, lv, { right: Math.max(lv.right, cage.x + 2.5) });
   const opts = { speedK: B.pull ? 1.12 : 1, up: SAVE.up, boons: i === GAUNTLET && G.run ? G.run.boons || [] : [], mast: G.plain ? {} : mastOpts(), cage, hold: heroPool()[Math.floor(Math.random() * heroPool().length)] };
-  G.S = SIM.create(lv, opts); G.rec = { lv, opts, log: [], shots: [] }; G.shot = null; G.mastUp = []; G.bountyNotes = []; G.trickPop = null; G.revenge = isRetaken(i); setupFoes(G.S, i);
+  G.S = SIM.create(lv, opts); G.rec = { lv, opts, log: [], shots: [] }; G.shot = null; G.mastUp = []; G.bountyNotes = []; G.trickPop = null; G.revenge = isRetaken(i); setupFoes(G.S, i); setupAlive(G.S, i);
   G.boonPick = null; G.boonDue = null; if (B.hero) G.S.queue.push('bristle'); G.idleAim = 0; G.forceStep = 0; G.stamp = null; G.newCard = null;
   G.scene = 'play'; G.fx = []; G.trail = []; G.lastShotTrail = []; G.slow = 0; G.zoomK = 1; G.leaves = []; G.taunt = 0; G.shotScore = null;
   G.result = null; G.endT = 0; G.look = false; G.hop = 1; G.aim.drag = false; G.aim.pull = null; G.aim.ang = 30; G.aim.pow = 0.85;
@@ -208,7 +208,7 @@ function addFx(f) { if (G.fx.length < 400) G.fx.push(Object.assign({ t: 0, vx: 0
 function goldStars(x, y, n, spread) { for (let i = 0; i < n; i++) addFx({ k: 'star', x, y, vx: (Math.random() - 0.5) * spread, vy: 2 + Math.random() * spread, life: 0.6 + Math.random() * 0.3, s: 0.16 + Math.random() * 0.1, vr: (Math.random() - 0.5) * 10 }); }
 function popText(x, y, text, big) { addFx({ k: 'text', x, y, vy: 1.2, life: 1.1, text, big }); }
 function handleEvents() {
-  const S = G.S; const evs = S.events.splice(0);
+  const S = G.S; const evs = S.events.splice(0); evs.forEach(stirFoes);
   evs.forEach((e) => {
     if (e.e === 'hit') {
       if (e.foe) sfx(e.foe === 'troll' || e.foe === 'tollmaw' || e.foe === 'mossback' ? 'grunt' : 'ouch', e.x); else sfx(e.m === 'stone' ? 'stone' : e.m === 'reed' ? 'reed' : 'wood', e.x, e.k);
@@ -619,6 +619,7 @@ function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   const vv = b.getLinearVelocity(); if (Math.abs(b.getAngularVelocity()) > 1.2 || (Math.abs(b.getAngle()) > 0.28 && Math.hypot(vv.x, vv.y) > 0.35)) return 'teeter';
   if (u.t === 'tollmaw') { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); }
   if (u.hp < u.max * 0.5) return u.wet ? 'wet' : null; // hurt: dizzy pose
+  { const ap = alivePose(b, u, i, t, aiming); if (ap) return ap; }
   if (aiming && !big) return 'duck';
   if (fl && fl.y > p.y + 1.2 && Math.abs(fl.x - p.x) < 14) return 'look';
   if (u.wet) return 'wet'; if (u.soot) return 'sooty';
@@ -692,11 +693,11 @@ function drawWorld() {
   const aiming = canAim() && (G.aim.drag || G.kbAim) && Math.hypot(aimPull().x, aimPull().y) > 0.8;
   const fl = S.flying[0] && !S.flying[0].getUserData().hitT ? S.flying[0].getPosition() : null; const nF = S.foes.length;
   const tauntOn = S.state === 'aim' && !aiming && (G.calmT || 0) > 2.2 && !G.result;
-  S.foes.forEach((b, i) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x, p.y);
+  S.foes.forEach((b, i) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); aliveTick(u); const [x, y] = W2S(p.x + (u.dx || 0) + aliveShake(u), p.y);
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); });
-  ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); });
+  ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
   drawRock(z);
   // heroes in flight
   S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
