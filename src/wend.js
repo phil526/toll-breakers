@@ -12,7 +12,7 @@ const WEND_SECRET = { 16: 1, 17: 5 }; // secret bridge -> the bridge to 3-star
 const WEND_BONUS = { 18: 2, 19: 13 }; // bonus fort -> the bridge to beat first
 const WEND_AREAS = [['FROSTFEN FALLS', 1], ['BRAMBLE BOG', 5], ['COGWHEEL MILL', 9], ['CLOUDSPAN HEIGHTS', 13]];
 // map 3, the Toll King's Realm (v4.6): its bridges are LEVELS.wend[100..107], game index 200..207, on a second painted page
-const REALM_PTS = { 100: [0.1, 0.62], 101: [0.2, 0.58], 102: [0.3, 0.6], 103: [0.41, 0.55], 104: [0.56, 0.52], 105: [0.67, 0.47], 106: [0.78, 0.42], 107: [0.88, 0.3] };
+const REALM_PTS = { 100: [0.102, 0.812], 101: [0.23, 0.721], 102: [0.355, 0.643], 103: [0.493, 0.597], 104: [0.577, 0.509], 105: [0.705, 0.465], 106: [0.784, 0.381], 107: [0.899, 0.335] }; // the 8 stone stops on the painted map3 picture
 const REALM_ROUTE = [100, 101, 102, 103, 104, 105, 106, 107];
 const REALM_AREAS = [['THE FORTRESS', 101], ['THE CASTLE', 105]];
 const PAGES = [{ pts: WEND_PTS, route: WEND_ROUTE, areas: WEND_AREAS, title: 'BEYOND THE WEND', img: 'map2', wood: '#4f5f7a' }, { pts: REALM_PTS, route: REALM_ROUTE, areas: REALM_AREAS, title: 'THE TOLL KING\'S REALM', img: 'map3', wood: '#5a3a5a' }];
