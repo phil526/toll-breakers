@@ -134,11 +134,11 @@ function muStuff(P) {
 function muSigns(P) {
   const u = P.u, t = G.t;
   P.signs.forEach((g, i) => { let x, y; if (g.from) { const s = P.segs.find((q) => q.b === g.at); const [mx, my, a] = segPt(s, 0.5, s.len * 0.05); x = mx - Math.sin(a) * -34 * u; y = my - Math.cos(a) * 34 * u; } else { x = g.at.p[0] + 6 * u; y = g.at.p[1] - 40 * u; }
-    const nodes = P.nodes.filter((n) => n.area === g.area); const got = nodes.reduce((m, n) => m + n.stars, 0); const A = AREAS[g.area]; const h = 52 * u; const rot = Math.sin(t * 1.4 + i * 1.7) * 0.05;
+    const nodes = P.nodes.filter((n) => n.area === g.area); const got = nodes.reduce((m, n) => m + n.stars, 0); const A = AREAS[g.area]; const h = 62 * u; const rot = Math.sin(t * 1.4 + i * 1.7) * 0.05;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot); const im = SPR.map_signpost; let pw = 88 * u, py = -h * 0.7;
-    if (im) { const w = h * im.width / im.height; ctx.drawImage(im, -w / 2, -h, w, h); pw = w * 0.86; } else { ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-3 * u, -h, 6 * u, h); ctx.fillStyle = '#b5824a'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.fillRect(-pw / 2, -h, pw, h * 0.42); ctx.strokeRect(-pw / 2, -h, pw, h * 0.42); }
-    text(A ? A.name : '', 0, -h * 0.84, Math.min(9 * u, pw / Math.max(6, (A ? A.name.length : 6) * 0.62)), '#3a1f1a', 'center', '800', pw * 0.92);
-    star(ctx, -12 * u, -h * 0.68, 4.5 * u, '#f5c542', 1.2); text(got + '/' + nodes.length * 3, 4 * u, -h * 0.68, 8 * u, '#3a1f1a', 'center', '800');
+    if (im) { const w = h * im.width / im.height; ctx.drawImage(im, -w / 2, -h, w, h); pw = w * 0.78; } else { ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-3 * u, -h, 6 * u, h); ctx.fillStyle = '#b5824a'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.fillRect(-pw / 2, -h, pw, h * 0.42); ctx.strokeRect(-pw / 2, -h, pw, h * 0.42); }
+    text(A ? A.name : '', 0, -h * (im ? 0.77 : 0.84), Math.min(9 * u, pw / Math.max(6, (A ? A.name.length : 6) * 0.62)), '#3a1f1a', 'center', '800', pw * 0.92);
+    const sy2 = -h * (im ? 0.62 : 0.68); star(ctx, -12 * u, sy2, 4.5 * u, '#f5c542', 1.2); text(got + '/' + nodes.length * 3, 4 * u, sy2, 8 * u, '#3a1f1a', 'center', '800');
     ctx.restore(); });
 }
 // ---------- 7 + 10: the stops ----------
@@ -160,7 +160,7 @@ function muStopsOver(P) {
   const u = P.u, t = G.t;
   P.nodes.forEach((n) => { const [x, y] = n.p; muBossShield(n, u, t);
     if (n.done) { const sk = Math.sin(t * 4 + x) * 0.12; ctx.save(); ctx.translate(x + 17 * u, y + 6 * u); ctx.transform(1, sk * 0.3, 0, 1, 0, 0); if (!muSpr('map_pennant', 0, 0, 22 * u, { bottom: true })) { ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(0, -20 * u); ctx.lineTo(12 * u, -16 * u); ctx.lineTo(0, -12 * u); ctx.fill(); ctx.fillRect(-1, -20 * u, 2, 20 * u); } ctx.restore(); }
-    if (!n.open) { const sw = Math.sin(t * 2 + x) * 0.1; if (!muSpr('map_lock', x, y + 4 * u, 20 * u, { rot: sw })) outlinedText('?', x, y, 18 * u, '#fff8ec'); }
+    if (!n.open) { const sw = Math.sin(t * 2 + x) * 0.1; if (!muSpr('map_lock', x, y + 2 * u, 25 * u, { rot: sw })) outlinedText('?', x, y, 18 * u, '#fff8ec'); }
     if (n === P.next && !n.sel) { const b = Math.abs(Math.sin(t * 4)) * 8 * u; if (!muSpr('map_arrow', x, y - 50 * u - b, 22 * u, {})) { ctx.fillStyle = '#f5c542'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 8 * u, y - 62 * u - b); ctx.lineTo(x + 8 * u, y - 62 * u - b); ctx.lineTo(x, y - 48 * u - b); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
   });
 }
