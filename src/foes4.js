@@ -10,7 +10,8 @@ function v4Pose(S, u) {
   if (u.t === 'shaman' && u.castT != null && S.t - u.castT < 1.4) return 'heal';
   if (u.t === 'ropegob' && u.ropeJ) return 'swing';
   if (u.t === 'boghag' && u.castT != null && S.t - u.castT < 1.2) return 'cast';
-  if (u.t === 'tinker') u.poseFlip = false;
+  if (u.t === 'tinker' || u.t === 'kite') u.poseFlip = false;
+  if (u.t === 'kite' && u.hp > 0 && (!u.ouchT || S.t - u.ouchT > 0.45) && !(G.roarT != null && G.t - G.roarT < 1.6)) return Math.abs(u.vx || 0) > 0.5 ? (u.vx < 0 ? 'walk_0' : 'walk_1') : null; // Grumbold glides with his kite
   if (u.t === 'tinker' && u.walking && u.hp > 0 && (!u.ouchT || S.t - u.ouchT > 0.45)) { u.poseFlip = u.dir > 0; return 'walk_' + (Math.floor(S.t * 3.2) % 2); }
   return null;
 }

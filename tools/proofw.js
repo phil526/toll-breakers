@@ -9,7 +9,7 @@ LEVELS.wend.forEach((lv, i) => { if (!lv || (only !== null && only !== i)) retur
   const S0 = SIM.create(lv); const p0 = S0.pieces.length, f0 = S0.foes.length; for (let k = 0; k < 240; k++) SIM.step(S0);
   const shots = []; let S = SIM.create(lv);
   for (let n = 0; S.queue.length && SIM.foesLeft(S) && n < 14; n++) { let best = null;
-    for (const a of ANG) for (const p of PULL) for (const pw of POW) { const T = replay(lv, shots.concat([[a, p, pw]])); const v = (f0 - SIM.foesLeft(T)) * 100000 + T.score; if (!best || v > best.v) best = { v, s: [a, p, pw] }; }
+    for (const a of ANG) for (const p of PULL) for (const pw of POW) { const T = replay(lv, shots.concat([[a, p, pw]])); const dmg = T.foes.reduce((a, b) => { const u = b.getUserData(); return a + (u.dead ? 0 : SIM.isBoss(u) ? (u.phase || 1) * 1000 - Math.max(0, u.hp) : 0); }, 0); const v = (f0 - SIM.foesLeft(T)) * 100000 + T.score + dmg * 20; if (!best || v > best.v) best = { v, s: [a, p, pw] }; }
     shots.push(best.s); S = replay(lv, shots); }
   const left = SIM.foesLeft(S), spare = S.queue.length, stars = left ? 0 : spare >= 2 ? 3 : spare === 1 ? 2 : 1;
   SOL[i] = { shots, left, stars };

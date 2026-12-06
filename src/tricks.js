@@ -15,6 +15,8 @@ function drawTricks(z) { const S = G.S; if (!S || !S.levers) return; const t = G
     ctx.save(); ctx.beginPath(); ctx.rect(x - w, y - h * 1.2, w * 2, h * 1.2); ctx.clip(); const dy = k * k * h; const wob = g.open != null ? Math.sin(t * 40) * 2 * (1 - k) : 0;
     if (im) ctx.drawImage(im, x - w / 2 + wob, y - h + dy, w, h); else { ctx.fillStyle = '#7a5232'; ctx.fillRect(x - w / 2, y - h + dy, w, h); }
     ctx.restore(); } }
+  // Grumbold's kite string, tied to the post on the far pillar
+  const ka = S.level.kiteAnchor; if (ka) S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead || u.t !== 'kite') return; const p = b.getPosition(); trickRope(ka.x, ka.y, p.x + 0.2, p.y - u.r * 0.1, z); });
   // levers: painted up, painted down once something knocks them
   S.levers.forEach((b) => { const u = b.getUserData(); const down = u.pullT != null && S.t - u.pullT > 0.06; const im = down ? (SPR.lever_down || SPR.lever_up) : SPR.lever_up; if (!im) return;
     const k = 1.0 * z / (SPR.lever_up || im).height, h = im.height * k, w = im.width * k; const [x, y] = W2S(u.x, u.y); const glow = !down ? 0.25 + 0.2 * Math.sin(t * 4 + u.i) : 0;
@@ -45,3 +47,9 @@ function trickEvents(e) {
   if (e.e === 'gate') { sfx('crumble', e.x); sfx('crack', e.x, 8); G.shake = Math.min(1, G.shake + 0.4); popText(e.x, e.y + 0.6, 'THE GATE OPENS!', true); G.panT = 2.6; return true; }
   return false;
 }
+// Cloudspan gusts: painted breeze curls sweep across the screen while a gust blows
+function drawGusts() { const S = G.S; if (!S || !S.level.gust || !SPR.fx_gust) return; const g = S.level.gust, w = SIM.wind(S) - (S.level.wind || 0) * 0.75, k = Math.max(0, Math.min(1, w / g.str));
+  if (k < 0.05) return; const im = SPR.fx_gust, h = Math.min(W, H) * 0.16; ctx.save();
+  for (let i = 0; i < 5; i++) { const sp = 0.35 + (i % 3) * 0.12, x = ((G.t * sp * W * 0.6 + i * W * 0.29) % (W * 1.4)) - W * 0.2, y = H * (0.12 + ((i * 0.37) % 0.6)), s = h * (0.7 + (i % 2) * 0.5);
+    ctx.globalAlpha = k * 0.55; ctx.drawImage(im, x, y, s * im.width / im.height, s); }
+  ctx.restore(); }

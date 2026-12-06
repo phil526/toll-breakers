@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.3';
+const VERSION = 'v4.4';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -485,14 +485,14 @@ function drawPaintedGround(lv) {
   // stone bridge, repeated from x = 5 (up to the broken end on river levels)
   if (rf == null || rf > 12) {
     const bh = 3.0 * z, bw = bh * BR.width / BR.height; const [bx0, by] = W2S(5, BR === SPR.bridge ? 0.3 : 0.42); const bxEnd = rf != null ? W2S(rf, 0)[0] : W + bw;
-    if (rf != null) drawWater(lv, rf);
+    if (rf != null && !lv.gorge) drawWater(lv, rf); // Cloudspan's gorge has no river, just the painted drop
     ctx.save(); if (rf != null) { ctx.beginPath(); ctx.rect(-10, -10, bxEnd + 10, H + 20); ctx.clip(); }
     for (let x = bx0; x < Math.min(bxEnd, W + bw); x += bw - 2) if (x + bw > -10) ctx.drawImage(BR, x, by, bw, bh);
     ctx.restore();
     if (rf != null) { const e = SPR.bridge_end; const eh = bh * 1.05; if (e) { const ew = eh * e.width / e.height; ctx.drawImage(e, bxEnd - ew * 0.55, by - eh * 0.02, ew, eh); } }
-  } else drawWater(lv, rf);
+  } else if (!lv.gorge) drawWater(lv, rf);
   // raised stone platforms
-  G.S.bodies.forEach((b) => { if (b.getType() !== 'static') return; const u = b.getUserData(); if (!u || u.kind !== 'ledge') return; const p = b.getPosition(); const [x0, y0] = W2S(p.x - u.w / 2 - 0.15, p.y + u.h / 2 + 0.12); drawTiledH(u.h > u.w ? SPR.pillar || SPR.platform : SPR.platform, x0, y0, (u.w + 0.3) * z, (u.h + 0.25) * z, 0.08); });
+  G.S.bodies.forEach((b) => { if (b.getType() !== 'static') return; const u = b.getUserData(); if (!u || u.kind !== 'ledge') return; const p = b.getPosition(); const [x0, y0] = W2S(p.x - u.w / 2 - 0.15, p.y + u.h / 2 + 0.12); drawTiledH(u.h > u.w ? SPR['pillar_' + lv.area] || SPR.pillar || SPR.platform : SPR.platform, x0, y0, (u.w + 0.3) * z, (u.h + 0.25) * z, 0.08); });
   // rafts
   G.S.rafts.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle());
     if (u.mover && SPR.pc_long) { drawSliced(ctx, SPR.pc_long, -u.w / 2 * z * 1.03, -u.h / 2 * z * 1.25, u.w * z * 1.06, u.h * z * 2.5); ctx.restore(); return; } // a sliding shelf
@@ -714,7 +714,7 @@ function drawWorld() {
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
     drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); drawBubble(u, x, y, z, t); });
   ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
-  drawRock(z); drawFlood(z);
+  drawRock(z); drawFlood(z); drawGusts();
   // heroes in flight
   S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
     if (u.lt == null) u.lt = t; const age = t - u.lt; const va = -Math.atan2(vv.y, vv.x); const blur = !u.hitT && age < 0.13 && Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05 && SPR['hero_' + u.type + '_blur'];
