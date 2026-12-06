@@ -25,7 +25,7 @@ const LEVELS = (function () {
   function raft(o, x, w, extra) { o.rafts = o.rafts || []; o.rafts.push(Object.assign({ x, y: -0.12, w, h: 0.5 }, extra || {})); return 0.13; }
   function rope(o, x1, y1, x2, y2) { o.ropes = o.ropes || []; o.ropes.push({ x1, y1, x2, y2 }); }
   // every bridge hides one toll chest: on the highest flat top with room for it
-  const HS = { plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5], block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75], keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5] };
+  const HS = { plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5], block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75], keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5], icicle: [0.18, 0.4] };
   function placeChest(o) { const c = spotFor(o, 'chest'); if (c) o.pieces.push(c); }
   function spotFor(o, kind) { // a free spot on the highest flat top for a chest (or a cage)
     const SZ = HS[kind]; const flat = o.pieces.filter((p) => ['plank', 'long', 'slab', 'block'].includes(p.s) && p.m !== 'ice' && !p.a).sort((a, b) => (b.y + HS[b.s][1]) - (a.y + HS[a.s][1]));
@@ -197,6 +197,58 @@ const LEVELS = (function () {
   // par: how many heroes a good run needs (the level proof's shots plus one)
   [2, 2, 2, 4, 3, 2, 5, 5, 8, 2, 3, 2].forEach((n, i) => { out[i].par = n; });
   // caged friends sit on these bridges (only added by the game, so the proof's levels stay the same)
+  // ---------- BEYOND THE WEND (map 2; game index 100 + i) ----------
+  // 0-15: four areas of three bridges and a boss; 16-17: secret bridges (3-star the bridge before); 18-19: bonus forts up the side paths
+  const wend = [];
+  const icicle = (o, x, yUnder) => P(o, 'icicle', x, yUnder - 0.4, 'ice'); // hangs under the piece whose underside is at yUnder
+  { const o = L(); // 5-1 Frostfen Ford: an icy road, ice huts, icicles over the goblins' heads
+    const d = deck(o, 28.5, 13, 1.2);
+    let y = hut(o, 24.5, d, 'ice'); F(o, 'goblin', 24.5, d + 0.45); icicle(o, 24.5, y - 0.34);
+    y = hut(o, 28.3, d); F(o, 'goblin', 28.3, d + 0.45); icicle(o, 28.3, y - 0.34); y = hut(o, 28.3, y, 'ice'); F(o, 'imp', 28.3, y + 0.4);
+    ogreHut(o, 33.2, d, 'stone');
+    wend[0] = fin(o, 'Frostfen Ford', ['shellby', 'burrow', 'bristle', 'cobble'], { area: 4, icy: true, goal: { k: 'spare', n: 1 }, tip: 'THE ROAD IS ICE: EVERYTHING SLIDES. KNOCK THE HUTS TO DROP THEIR ICICLES' }); }
+  { const o = L(); // 5-2 Icicle Arch: three icicles over a Shield Ogre, and a Rope Goblin
+    const d = deck(o, 30, 15, 1.2);
+    P(o, 'tall', 25.4, d + 1.5); P(o, 'tall', 28.6, d + 1.5); P(o, 'long', 27, d + 3.18);
+    [26.0, 27.0, 28.0].forEach((x) => icicle(o, x, d + 3.0)); F(o, 'ogre', 27.2, d + 0.8); F(o, 'goblin', 27, d + 3.81);
+    swingGate(o, 32.6, d, 'goblin');
+    let y = hut(o, 36.4, d, 'ice'); F(o, 'imp', 36.4, d + 0.4);
+    wend[1] = fin(o, 'Icicle Arch', ['lily', 'cobble', 'burrow', 'wick', 'bristle'], { area: 4, icy: true, goal: { k: 'ice' }, tip: 'HIT THE ARCH AND THE ICICLES FALL ON THE OGRE' }); }
+  { const o = L(); // 5-3 Frozen Falls Lookout: a Toadstool Shaman behind an ice tower
+    const d = deck(o, 30.5, 17, 1.4);
+    shamanHut(o, 24.4, d, 'stone');
+    let y = blocks(o, 27.8, d, 3, 'ice'); F(o, 'goblin', 27.8, y + 0.45);
+    y = hut(o, 31.2, d); F(o, 'mossback', 31.2, d + 0.62); icicle(o, 30.6, y - 0.34); y = hut(o, 31.2, y, 'ice'); F(o, 'imp', 31.2, y + 0.4);
+    ogreHut(o, 35.4, d, 'wood');
+    wend[2] = fin(o, 'Frozen Falls Lookout', ['shellby', 'lily', 'wick', 'burrow', 'cobble', 'bristle'], { area: 4, icy: true, goal: { k: 'spare', n: 1 }, tip: 'THE TOADSTOOL SHAMAN HEALS HIS FRIENDS. GET HIM FIRST' }); }
+  { const o = L(); // 5-4 the Frost Troll Queen's hall
+    const d = deck(o, 34, 22, 1.8);
+    let y = hut(o, 25.6, d, 'ice'); F(o, 'goblin', 25.6, d + 0.45); icicle(o, 25.6, y - 0.34);
+    shamanHut(o, 29, d, 'stone');
+    [32.4, 34.4, 36.4].forEach((x) => { P(o, 'pillar', x, d + 0.75, 'stone'); P(o, 'pillar', x, d + 2.25, 'stone'); });
+    P(o, 'slab', 33.4, d + 3.25, 'stone'); P(o, 'slab', 35.4, d + 3.25, 'stone');
+    F(o, 'mossback', 33.4, d + 0.62); F(o, 'mossback', 35.4, d + 0.62);
+    F(o, 'frostqueen', 34.4, d + 3.5 + 1.35);
+    y = hut(o, 40, d); F(o, 'troll', 40, y + 0.95);
+    const re1 = L(); [32.4, 36.4].forEach((x) => P(re1, 'pillar', x, d + 0.75, 'ice')); P(re1, 'slab', 33.4, d + 1.75, 'ice'); P(re1, 'slab', 35.4, d + 1.75, 'ice');
+    const re2 = L(); [32.4, 36.4].forEach((x) => P(re2, 'post', x, d + 0.95)); P(re2, 'long', 34.4, d + 2.08); P(re2, 'plank', 29, d + 2.2);
+    wend[3] = fin(o, 'The Frost Troll Queen', ['cobble', 'shellby', 'wick', 'burrow', 'lily', 'bristle'], { area: 4, icy: true, boss: true, bossName: 'THE FROST TROLL QUEEN', bossHome: { x: 34.4, y: d + 3.5 + 1.35 },
+      rebuild: [re1.pieces, re2.pieces], phaseHeroes: [['cobble', 'wick'], ['shellby', 'bristle']], goal: { k: 'spare', n: 1 },
+      phaseText: [['THE FROST TROLL QUEEN GETS BACK UP!', 'HER GOBLINS RAISE ICE WALLS. MORE HEROES JOIN YOU'], ['THE QUEEN FREEZES HER FORT!', 'EVERY WOODEN PIECE IS ICE NOW: IT SLIDES AND SHATTERS']],
+      tip: 'THE FROST TROLL QUEEN GETS UP TWICE. THE SECOND TIME SHE TURNS HER FORT TO ICE' }); }
+  { const o = L(); // secret: Snowdrift Hollow (3-star Icicle Arch)
+    const d = deck(o, 30, 16, 1.0);
+    [24.6, 27.4, 30.2].forEach((x, k) => { const y = hut(o, x, d, k === 1 ? 'stone' : 'ice'); F(o, k === 1 ? 'shaman' : 'goblin', x, d + 0.45); icicle(o, x + 0.5, y - 0.34); });
+    swingGate(o, 34, d, 'imp');
+    wend[16] = fin(o, 'Snowdrift Hollow', ['burrow', 'lily', 'shellby', 'wick'], { area: 4, icy: true, secret: true, goal: { k: 'ice' }, tip: 'A SECRET BRIDGE! THREE ICICLES, THREE HUTS' }); }
+  { const o = L(); // bonus fort: the Smugglers' Icehouse (up the side path from Frozen Falls Lookout)
+    const d = deck(o, 29, 14, 1.2);
+    let y = blocks(o, 24.6, d, 2, 'ice'); F(o, 'goblin', 24.6, y + 0.45);
+    keg(o, 26.6, d); keg(o, 26.6, d + 0.8); y = hut(o, 29, d, 'ice'); F(o, 'ropegob', 29, d + 0.45); P(o, 'chest', 30.9, d + 0.29, 'chest');
+    ogreHut(o, 33.4, d, 'ice');
+    wend[18] = fin(o, 'Smugglers\' Icehouse', ['wick', 'burrow', 'shellby', 'lily'], { area: 4, icy: true, bonus: true, goal: { k: 'kegs' }, tip: 'A BONUS FORT FULL OF POWDER KEGS. DOUBLE ACORNS' }); }
+  wend.forEach((lv, i) => { if (lv) { lv.wi = i; lv.music = 3; } });
+  out.wend = wend;
   out.spotFor = spotFor; out.swingGate = swingGate; out.ogreHut = ogreHut; out.shamanHut = shamanHut; [1, 4, 7, 10].forEach((i) => { const c = spotFor(out[i], 'cage'); if (c) out[i].cage = c; });
   return out;
 })();
@@ -211,6 +263,10 @@ const AREAS = [
   { name: 'WEIR CROSSING', sky: ['#f0d6a0', '#d99a83', '#8f7cab'], hill: '#7f78a8', near: '#6f8a58', leaf: '#c8582c' },
   { name: 'TOLLMAW\'S GATE', sky: ['#e9a66f', '#b8607a', '#4e4377'], hill: '#5d5584', near: '#5b6a4a', leaf: '#a6402e' },
   { name: 'MOONLIT FERRY', sky: ['#5a6aa8', '#3c3f7a', '#1f2048'], hill: '#3d4270', near: '#3e4f45', leaf: '#8a6a9a' },
+  { name: 'FROSTFEN FALLS', sky: ['#f6d9c4', '#c9c3e0', '#8fa6cf'], hill: '#8ea2c8', near: '#d8e4ee', leaf: '#ffffff' },
+  { name: 'BRAMBLE BOG', sky: ['#e6d79a', '#a8b07a', '#5d6d58'], hill: '#5e6e4e', near: '#4c5a36', leaf: '#8a9a3a' },
+  { name: 'COGWHEEL MILL', sky: ['#f2c48a', '#cf8a5e', '#7a5a62'], hill: '#7a6258', near: '#6a5a40', leaf: '#c97a2e' },
+  { name: 'CLOUDSPAN HEIGHTS', sky: ['#cfe6f6', '#a9c8ea', '#7a9ad0'], hill: '#9ab2d6', near: '#7f9a6a', leaf: '#e8f0ff' },
 ];
 // the third star on each bridge
 const GOALS = {

@@ -32,6 +32,7 @@ SIM.FOE = {
   ogre:     { r: 0.8, density: 1.1, hp: 70, score: 8000 },   // Shield Ogre: his door blocks hits from the front, so hit him from above
   ropegob:  { r: 0.42, density: 0.9, hp: 10, score: 6000 },  // Rope Goblin: swings on a rope tied to a tower
   shaman:   { r: 0.45, density: 0.9, hp: 16, score: 7000 },  // Toadstool Shaman: heals the foes near him before each fling
+  frostqueen: { r: 1.35, density: 1.0, hp: 260, score: 25000, boss: true }, // Frostfen's boss: gets back up twice; the second time she freezes every wooden piece into ice
 };
 // ---- heroes ----
 SIM.HERO = {
@@ -56,12 +57,13 @@ SIM.UPGRADES = {
   shellby: ['FASTER ROLL', 'LONGER ROLL', 'CRUSHING SHELL: HITS TWICE AS HARD'],
 };
 SIM.UP_COST = [25, 50, 90];
+SIM.isBoss = (u) => u.kind === 'foe' && (u.t === 'tollmaw' || !!(SIM.FOE[u.t] || {}).boss);
 SIM.up = function (S, type) { const l = (S.upg && S.upg[type]) || 0; return l; };
 // piece sizes (half widths / heights)
 SIM.SHAPE = {
   plank: [1.3, 0.17], long: [2.1, 0.18], post: [0.18, 0.95], tall: [0.2, 1.5],
   block: [0.5, 0.5], slab: [1.0, 0.25], brick: [0.5, 0.25], pillar: [0.25, 0.75],
-  keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5],
+  keg: [0.34, 0.4], bale: [0.6, 0.4], beam: [0.2, 0.2], sign: [0.7, 0.42], rope: [0.34, 0.08], chest: [0.36, 0.28], cage: [0.45, 0.5], icicle: [0.18, 0.4],
 };
 SIM.WATER = -0.3; // river surface (only where a level has riverFrom: past that x there is no ground, just water)
 
@@ -79,7 +81,7 @@ SIM.create = function (level, opts) {
   // ground: one long static strip (bank + bridge road); on river levels it stops at riverFrom and water carries on
   const g = W.createBody({ type: 'static', position: V2(0, 0) }); S.ground = g;
   const gr = level.riverFrom != null ? level.riverFrom : 260;
-  g.createFixture(PL.Box((gr + 140) / 2, 2, V2((gr - 140) / 2, -2), 0), { friction: 0.9 });
+  g.createFixture(PL.Box((gr + 140) / 2, 2, V2((gr - 140) / 2, -2), 0), { friction: level.icy ? 0.08 : 0.9 }); // Frostfen: the frozen road is slippery
   g.setUserData({ kind: 'ground' });
   // bobbing rafts (kinematic: they move on a fixed rhythm and carry what stands on them)
   (level.rafts || []).forEach((r, i) => {
@@ -91,14 +93,14 @@ SIM.create = function (level, opts) {
   // static rocks / ledges the level asks for
   (level.ground || []).forEach((r) => {
     const b = W.createBody({ type: 'static', position: V2(r.x, r.y) });
-    b.createFixture(PL.Box(r.w / 2, r.h / 2), { friction: 0.9 });
+    b.createFixture(PL.Box(r.w / 2, r.h / 2), { friction: level.icy ? 0.08 : 0.9 });
     b.setUserData({ kind: 'ledge', w: r.w, h: r.h, look: r.look || 'stone' });
     S.bodies.push(b);
   });
   level.pieces.forEach((p) => { SIM.addPiece(S, p).getUserData().src = p; });
   if (opts.cage) SIM.addPiece(S, opts.cage).getUserData().hold = opts.cage.hold || 'bristle'; // a caged friend (only in the game, so the level proof is unchanged)
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'cage' && !u.hold) u.hold = (u.src && u.src.hold) || opts.hold || 'bristle'; });
-  S.ropeQ = []; (level.foes || []).forEach((f) => SIM.addFoe(S, f)); SIM.tieRopes(S);
+  S.ropeQ = []; (level.foes || []).forEach((f) => SIM.addFoe(S, f)); SIM.tieRopes(S); SIM.hangIcicles(S);
   (level.ropes || []).forEach((r) => SIM.addRope(S, r));
   S.pieces.forEach((b) => { const u = b.getUserData(); if (u.m === 'chest') S.stat.chestTotal = (S.stat.chestTotal || 0) + 1; if (u.m === 'keg') S.stat.kegsTotal++; if (u.m === 'ice') S.stat.iceTotal++; if (u.m === 'sign') S.stat.signTotal++; });
 
@@ -144,10 +146,17 @@ SIM.addFoe = function (S, f) {
   const b = S.world.createBody({ type: 'dynamic', position: V2(f.x, f.y), angularDamping: 2.5 });
   b.createFixture(PL.Circle(d.r), { density: d.density, friction: 0.8, restitution: 0.1 });
   const hp0 = f.t === 'tollmaw' && !S.level.boss ? 200 : d.hp; // the weekly Tollmaw fights alone, without his gatehouse phases
-  const u = { kind: 'foe', t: f.t, r: d.r, hp: hp0, max: hp0, id: S.bodies.length, face: f.face || -1, home: { x: f.x, y: f.y }, phase: f.t === 'tollmaw' && S.level.boss ? 1 : 0 };
+  const u = { kind: 'foe', t: f.t, r: d.r, hp: hp0, max: hp0, id: S.bodies.length, face: f.face || -1, home: { x: f.x, y: f.y }, phase: (f.t === 'tollmaw' || d.boss) && S.level.boss ? 1 : 0 };
   b.setUserData(u); S.bodies.push(b); S.foes.push(b);
   if (f.rope) S.ropeQ.push([b, f.rope]); // tied on once every piece is in
   return b;
+};
+// Frostfen icicles hang under the piece just above them, held by a weld that snaps on a hard jolt
+SIM.hangIcicles = function (S) {
+  S.icicles = [];
+  S.pieces.forEach((b) => { const u = b.getUserData(); if (u.s !== 'icicle') return; const p = b.getPosition(); let best = null, bd = 0.5;
+    S.pieces.forEach((o) => { if (o === b) return; const q = o.getPosition(), ou = o.getUserData(); const gap = (p.y + u.hh) - (q.y - ou.hh); if (Math.abs(q.x - p.x) < ou.hw && Math.abs(gap) < bd) { bd = Math.abs(gap); best = o; } });
+    if (best) { u.weld = S.world.createJoint(PL.WeldJoint({}, best, b, V2(p.x, p.y + u.hh))); u.holder = best; S.icicles.push(b); } });
 };
 // a Rope Goblin hangs from whatever piece is at the rope's top end (or the sky hook of the ground if none)
 SIM.tieRopes = function (S) {
@@ -188,6 +197,7 @@ SIM.hurt = function (S, body, u, m, pt, other) {
     if (S.boon.collapse && u.kind === 'foe' && other && other.kind === 'piece') k *= 2;
     if (u.m === 'moss') k *= (other && other.kind === 'hero' && other.type === 'cobble') ? 12 : 0.3;
     if (u.m === 'ice' && other && other.kind === 'hero') k *= 1.3;
+    if (u.kind === 'foe' && other && other.falling) k *= 3; // a falling icicle
     if (u.kind === 'foe') k *= (u.t === 'goblin' || u.t === 'imp' || u.t === 'ropegob') ? 1.25 : 0.9;
     if (u.t === 'ogre' && other && other.kind === 'hero' && pt) { const q = body.getPosition(); if ((pt.x - q.x) * u.face > -0.15 * u.r && pt.y < q.y + u.r * 0.45) { k *= other.type === 'cobble' || other.type === 'shellby' ? 0.5 : 0.25; u.blockT = S.t; if (m > 2) S.events.push({ e: 'block', x: pt.x, y: pt.y }); } } // the door shield takes a front hit
     if (S.boon.heavy && other && other.kind === 'hero') k *= 1.1 + 0.2 * Math.min(3, S.boon.heavy); // goblins and imps go down easier (Philip 5 Dec: first bridge too hard)
@@ -199,7 +209,7 @@ SIM.hurt = function (S, body, u, m, pt, other) {
 
 SIM.kill = function (S, body, u, how) {
   if (u.dead) return;
-  if (u.t === 'tollmaw' && u.phase && u.phase < 3) { if (!u.phasing) { u.phasing = true; S.phaseQ = [body, u]; } return; } // he gets back up, twice (after this physics step)
+  if (SIM.isBoss(u) && u.phase && u.phase < 3) { if (!u.phasing) { u.phasing = true; S.phaseQ = [body, u]; } return; } // he gets back up, twice (after this physics step)
   u.dead = true;
   const p = body.getPosition();
   if (u.kind === 'foe') { // knock-outs close together chain into a combo: each one after the first is worth half again more
@@ -236,7 +246,8 @@ SIM.nextPhase = function (S, body, u) {
   (lv.phaseHeroes && lv.phaseHeroes[u.phase - 2] || []).forEach((h) => S.queue.push(h));
   const hx = lv.bossHome ? lv.bossHome.x : u.home.x, hy = lv.bossHome ? lv.bossHome.y : u.home.y;
   body.setTransform(V2(hx, hy), 0); body.setLinearVelocity(V2(0, 0)); body.setAngularVelocity(0);
-  if (u.phase === 3) { // the crown, welded to his head until something knocks it off
+  if (u.t === 'frostqueen' && u.phase === 3) { S.pieces.forEach((b) => { const pu = b.getUserData(); if (pu.dead || pu.m !== 'wood') return; pu.m = 'ice'; pu.burns = false; pu.fire = 0; const k = SIM.MAT.ice.hp / SIM.MAT.wood.hp; pu.hp *= k; pu.max *= k; for (let fx = b.getFixtureList(); fx; fx = fx.getNext()) fx.setFriction(SIM.MAT.ice.friction); }); S.events.push({ e: 'freeze', x: hx, y: hy }); } // the Frost Troll Queen turns every wooden piece to ice
+  if (u.phase === 3 && u.t === 'tollmaw') { // the crown, welded to his head until something knocks it off
     const c = S.world.createBody({ type: 'dynamic', position: V2(hx, hy + u.r + 0.12) });
     c.createFixture(PL.Box(0.36, 0.2), { density: 0.6, friction: 0.6, restitution: 0.2 }); c.setUserData({ kind: 'crown', hw: 0.36, hh: 0.2 });
     S.crownJoint = S.world.createJoint(PL.WeldJoint({}, body, c, V2(hx, hy + u.r))); S.crown = c; S.bodies.push(c); u.crowned = true;
@@ -353,6 +364,9 @@ SIM.step = function (S, dt) {
   // Shellby keeps rolling while he is tucked in
   S.flying.forEach((b) => { const u = b.getUserData(); if (u.roll == null || S.t - u.roll > u.rollT) return; const v = b.getLinearVelocity(); if (v.x * u.rollDir < 9) b.applyForceToCenter(V2(b.getMass() * 24 * u.rollDir, 0), true); if (b.getAngularVelocity() * -u.rollDir < 15) b.setAngularVelocity(-u.rollDir * 15); });
   S.world.step(dt, 8, 3);
+  // icicles let go when the piece holding them is jolted or broken, and fall point first
+  if (S.icicles && S.icicles.length && S.damageOn) S.icicles = S.icicles.filter((b) => { const u = b.getUserData(); if (u.dead || !u.weld) return false; const hu = u.holder.getUserData();
+    const f = u.weld.getReactionForce(1 / dt); if (hu.dead || Math.hypot(f.x, f.y) > b.getMass() * SIM.G * 6) { if (!hu.dead) S.world.destroyJoint(u.weld); u.weld = null; u.falling = true; const p = b.getPosition(); S.events.push({ e: 'icicle', x: p.x, y: p.y }); return false; } return true; });
   // Burrow has dug in: he tunnels to the nearest foe ahead (or a few steps on) and the ground heaves up there
   S.flying.forEach((b) => { const u = b.getUserData(); if (u.digT == null || u.under) return; u.under = true;
     const lvl = SIM.up(S, 'burrow'), dir = u.digDir, gy = u.digY - u.r * 0.5; let best = null;
@@ -376,7 +390,7 @@ SIM.step = function (S, dt) {
     if (!u.wet) { u.wet = 0.001; S.events.push({ e: 'splash', x: p.x, y: SIM.WATER, s: u.kind === 'foe' ? u.r : u.kind === 'hero' ? 0.5 : Math.max(u.hw || 0.4, u.hh || 0.4), hero: u.kind === 'hero', foe: u.kind === 'foe' ? u.t : null }); }
     u.wet += dt; const m = b.getMass(), v = b.getLinearVelocity(), depth = Math.min(1, (SIM.WATER + 0.1 - p.y) / 0.6);
     b.applyForceToCenter(V2(m * (2.6 - v.x * 1.2), m * (SIM.G * 1.25 * depth - v.y * 2.2)), true);
-    if (u.kind === 'foe' && u.wet > 1.6) { if (u.t === 'tollmaw' && u.phase && u.phase < 3) { u.wet = 0; SIM.kill(S, b, u, 'washed'); } else SIM.kill(S, b, u, 'washed'); }
+    if (u.kind === 'foe' && u.wet > 1.6) { if (SIM.isBoss(u) && u.phase && u.phase < 3) { u.wet = 0; SIM.kill(S, b, u, 'washed'); } else SIM.kill(S, b, u, 'washed'); }
     else if (u.kind === 'piece' && u.wet > 2.5) SIM.kill(S, b, u, 'sink');
     else if (u.kind === 'hero' && u.wet > 0.5) u.still = 99;
   });
@@ -395,6 +409,7 @@ SIM.step = function (S, dt) {
   S.foes.forEach((b) => { const u = b.getUserData(); if (!u.ropeJ) return; const bu = u.ropeB.getUserData(); if (u.dead || (bu && (bu.dead || bu.fire > 0.4)) || u.soot) { if (!(bu && bu.dead) && !u.dead) S.world.destroyJoint(u.ropeJ); u.ropeJ = null; u.swing = false; if (!u.dead) { const q = b.getPosition(); S.events.push({ e: 'snap', x: q.x, y: q.y }); } } });
   // foes that fall off the edge of the world or sit in the river count as out
   S.foes.forEach((b) => { const u = b.getUserData(); if (!u.dead && b.getPosition().y < -3) SIM.kill(S, b, u); });
+  if (S.level.icy) S.foes.forEach((b) => { const u = b.getUserData(); if (!u.dead && !SIM.isBoss(u) && b.getPosition().x > S.level.right + 4) { S.events.push({ e: 'slid', x: S.level.right + 3, y: 1 }); SIM.kill(S, b, u); } }); // Frostfen: slid off the end of the icy road
   if (S.crown && S.crown.getPosition().y < -3) { S.world.destroyBody(S.crown); S.bodies = S.bodies.filter((b) => b !== S.crown); S.crown = null; }
   if (S.dead && S.dead.length) { S.dead.forEach((b) => { S.world.destroyBody(b); }); S.bodies = S.bodies.filter((b) => !b.getUserData().dead); S.pieces = S.pieces.filter((b) => !b.getUserData().dead); S.dead.length = 0; }
   // heroes leave once they have stopped or left the field

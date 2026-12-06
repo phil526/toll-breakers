@@ -68,5 +68,5 @@ function drawFoeBar(b, u, x, y, z) {
 function drawBossBar(u) {
   const S = G.S; if (!S || G.result) return; const bf = S.foes.find((b) => { const d = b.getUserData(); return !d.dead && (d.boss || d.t === 'tollmaw'); }); if (!bf) return;
   const d = bf.getUserData(); const k = foeBarTick(d); const w = Math.min(W * 0.5, 420 * u), h = 14 * u, x = W / 2 - w / 2, y = 64 * u;
-  outlinedText(d.bossName || 'OLD TOLLMAW', W / 2, y - 12 * u, 15 * u, '#f5c542'); hpBar(x, y, w, h, k, d.barK, 1);
+  outlinedText(d.bossName || S.level.bossName || 'OLD TOLLMAW', W / 2, y - 12 * u, 15 * u, '#f5c542'); hpBar(x, y, w, h, k, d.barK, 1);
 }
