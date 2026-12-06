@@ -98,7 +98,7 @@ function drawHero(c, type, r, t, opts) {
 }
 const FOE_POSE_K = 1 / 0.72; // the v3.2 foe pose sheets are stored at 72% to keep the page small
 // a painted foe pose centred on (0,0) at the foe's usual scale (used for the KO tumble)
-const FOE_WK = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85, ogre: 2.75, ropegob: 3.0, shaman: 2.9, frostqueen: 2.7, boghag: 2.9, tinker: 2.6, kite: 2.6, archer: 2.45 }; // drawn width of the neutral pose, in foe radii
+const FOE_WK = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85, ogre: 2.75, ropegob: 3.0, shaman: 2.9, frostqueen: 2.7, boghag: 2.9, tinker: 2.6, kite: 2.6, archer: 2.45, captain: 3.0, tollking: 3.0 }; // drawn width of the neutral pose, in foe radii
 const FOE_ALIAS = { archer: 'goblin', captain: 'ogre', tollking: 'tollmaw' }; // map 3 foes borrow a look until their own paintings are in
 const foeLook = (t) => (SPR['foe_' + t + '_n'] || SPR['foe_' + t] || !FOE_ALIAS[t] ? t : FOE_ALIAS[t]);
 function drawFoePose(c, type, r, name) { type = foeLook(type); const sp = SPR['foe_' + type + '_' + name] || SPR['foe_' + type + '_ko']; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = FOE_WK[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }

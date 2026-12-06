@@ -549,7 +549,7 @@ function backdropFor(area) {
 function drawBackdrop(area, camX, z) {
   const plate = SPR['bg_' + area];
   if (plate) { // painted plate from the ChatGPT sheets, scrolled slowly behind the world
-    const groundY = H - (0 - G.cam.yb) * z; const ph = Math.max(H, groundY / 0.8), pw = plate.width * ph / plate.height;
+    const groundY = H - (0 - G.cam.yb) * z; const ph = Math.max(H, groundY / 0.8, W * plate.height / plate.width), pw = plate.width * ph / plate.height;
     const lv = G.S ? G.S.level : LEVELS[0]; const range = Math.max(1, (lv.right - lv.left) * z * 0.18); const k = clamp((camX - (G.camMin || 0)) * z * 0.18 / range, 0, 1);
     const ox = -(pw - W) * clamp(0.1 + k * 0.6 * range / Math.max(1, pw - W), 0, 1);
     ctx.drawImage(plate, Math.min(0, ox), groundY - ph * 0.8, pw, ph); G.plate = { x: Math.min(0, ox), y: groundY - ph * 0.8, w: pw, h: ph }; if (G.scene === 'play') { ctx.fillStyle = 'rgba(250,226,214,0.16)'; ctx.fillRect(0, 0, W, H); } return;

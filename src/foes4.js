@@ -6,7 +6,7 @@ const FOE_INFO = {
   shaman: ['TOADSTOOL SHAMAN', 'HEALS THE FOES NEAR HIM BEFORE EVERY FLING. TAKE HIM OUT FIRST'],
 };
 function v4Pose(S, u) {
-  if (u.t === 'ogre' && u.blockT != null && S.t - u.blockT < 0.7) return 'block';
+  if ((u.t === 'ogre' || u.t === 'captain') && u.blockT != null && S.t - u.blockT < 0.7) return 'block';
   if (u.t === 'shaman' && u.castT != null && S.t - u.castT < 1.4) return 'heal';
   if (u.t === 'ropegob' && u.ropeJ) return 'swing';
   if (u.t === 'boghag' && u.castT != null && S.t - u.castT < 1.2) return 'cast';
