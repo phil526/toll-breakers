@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v3.10';
+const VERSION = 'v4.0';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -19,9 +19,9 @@ let HAT_ON = SAVE.hat || null;
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }
 // star gates: the road into each new area opens once you hold enough stars
 const GATES = { 3: 4, 6: 10, 9: 16 };
-const totalStars = () => SAVE.stars.reduce((a, b) => a + (b || 0), 0);
+const totalStars = () => SAVE.stars.slice(0, 12).reduce((a, b) => a + (b || 0), 0);
 const gateFor = (i) => GATES[i] && totalStars() < GATES[i] ? GATES[i] : 0;
-const unlocked = (i) => params.has('all') || i === 0 || ((SAVE.stars[i - 1] || 0) > 0 && !gateFor(i));
+const unlocked = (i) => i >= 100 ? wendOpen(i) : params.has('all') || i === 0 || ((SAVE.stars[i - 1] || 0) > 0 && !gateFor(i));
 const DAILY = -1, WEEKLY = -2, GAUNTLET = -3;
 const special = (i) => i < 0;
 // hats come out of the toll chests on every other bridge
@@ -79,7 +79,7 @@ function resize() {
 window.addEventListener('resize', resize);
 
 // ---------- level flow ----------
-function levelAt(i) { return i === DAILY ? G.dailyLevel : i === WEEKLY ? G.weeklyLevel : i === GAUNTLET ? G.gauntletLevel : LEVELS[i]; }
+function levelAt(i) { return i >= W0 ? LEVELS.wend[i - W0] : i === DAILY ? G.dailyLevel : i === WEEKLY ? G.weeklyLevel : i === GAUNTLET ? G.gauntletLevel : LEVELS[i]; }
 const needsTeam = (i) => (i >= 6 || i === WEEKLY) && !params.has('level');
 function startLevel(i, team) { G.mapChecked = false;
   if (!team && needsTeam(i)) { openTeam(i); return; }
@@ -94,11 +94,11 @@ function startLevel(i, team) { G.mapChecked = false;
   G.banner = { text: lv.name.toUpperCase(), sub: i === WEEKLY ? TWIST[lv.twist] || bridgeLabel(i) : bridgeLabel(i), goal: i === GAUNTLET ? 'HEROES CARRY ON TO THE NEXT FORT' : lv.goal ? '3RD STAR: ' + GOALS[lv.goal.k](lv.goal) : '', t: 0 };
   const nfb = !G.plain && newFoeBanner(lv); if (nfb) G.banner = nfb;
   if (G.revenge) G.banner = { text: 'TOLLMAW\'S REVENGE!', sub: 'THE TROLLS RETOOK ' + lv.name.toUpperCase() + '. WIN IT BACK FOR DOUBLE ACORNS', t: 0 };
-  G.hint = lv.tip ? 7 : 0; musicPlay(lv.boss ? 'boss' : 'area' + lv.area);
+  G.hint = lv.tip ? 7 : 0; musicPlay(lv.boss ? 'boss' : 'area' + (lv.music != null ? lv.music : lv.area));
   if (lv.wind) sfx('wind');
 }
-const bridgeLabel = (i) => i === DAILY ? 'DAILY BRIDGE ' + todayKey() : i === WEEKLY ? 'WEEKLY TOLLMAW ' + weekKey().key : i === GAUNTLET ? 'GAUNTLET: FORT ' + (G.run.k + 1) : 'BRIDGE ' + (LEVELS[i].area + 1) + '-' + (i % 3 + 1);
-const shortLabel = (i) => i === DAILY ? 'DAILY' : i === WEEKLY ? 'WEEKLY' : i === GAUNTLET ? 'FORT ' + (G.run.k + 1) : 'BRIDGE ' + (LEVELS[i].area + 1) + '-' + (i % 3 + 1);
+const bridgeLabel = (i) => i >= W0 ? wendLabel(i) : i === DAILY ? 'DAILY BRIDGE ' + todayKey() : i === WEEKLY ? 'WEEKLY TOLLMAW ' + weekKey().key : i === GAUNTLET ? 'GAUNTLET: FORT ' + (G.run.k + 1) : 'BRIDGE ' + (LEVELS[i].area + 1) + '-' + (i % 3 + 1);
+const shortLabel = (i) => i >= W0 ? wendLabel(i).replace('BRIDGE ', 'BRIDGE ').replace('SECRET BRIDGE', 'SECRET').replace('BONUS FORT', 'BONUS') : i === DAILY ? 'DAILY' : i === WEEKLY ? 'WEEKLY' : i === GAUNTLET ? 'FORT ' + (G.run.k + 1) : 'BRIDGE ' + (LEVELS[i].area + 1) + '-' + (i % 3 + 1);
 function fitCamera(snap) {
   const lv = G.S ? G.S.level : levelAt(G.li); const span = lv.right - lv.left;
   const VH = clamp(Math.min(H / 52, (span + 2) / (W / H)), 10.5, 15); // close enough to see faces; the camera pans to the fort
@@ -181,6 +181,7 @@ function endLevel(won) {
   if (!G.plain) { if (won) bountyAdd('wins', 1); if (won && stars === 3 && !special(i)) bountyAdd('stars3', 1); bountyAdd('burn', S.stat.burned); if (won && i === GAUNTLET) bountyAdd('fort', 1); }
   if (won && lv.par && !special(i)) { const ok = S.used <= lv.par; notes.push(ok ? 'PAR ' + lv.par + ': YOU USED ' + S.used + '. GOLD STAMP!' : 'PAR ' + lv.par + ' (YOU USED ' + S.used + ')'); if (ok) { if (!SAVE.par[i]) earned += 5; SAVE.par[i] = true; bountyAdd('par', 1); } }
   if (won && G.revenge) { earned *= 2; SAVE.retaken = null; notes.push('BRIDGE WON BACK! DOUBLE ACORNS'); } else if (won && !G.plain) maybeRetake(i);
+  if (won && lv.bonus) { earned *= 2; notes.push('BONUS FORT: DOUBLE ACORNS'); }
   if (won && i === GAUNTLET && G.run && G.run.node === 'elite') { earned += 15; notes.push('ELITE FORT BROKEN: +15 ACORNS'); }
   SAVE.stat.maxCombo = Math.max(SAVE.stat.maxCombo || 0, S.maxCombo);
   // side jobs and the bridge card
@@ -198,7 +199,7 @@ function endLevel(won) {
   SAVE.acorns = (SAVE.acorns || 0) + earned;
   save(); sfx(won ? 'win' : 'lose');
   G.result = { won, stars, got, bonus, t: 0, score: S.score, shown: 0, acorns: earned, goal: lv.goal ? GOALS[lv.goal.k](lv.goal) : '', jobs, notes, gauntlet: i === GAUNTLET };
-  G.menu = menu || (won ? (!special(i) && i < LEVELS.length - 1 && unlocked(i + 1) ? ['NEXT BRIDGE', 'TRY AGAIN', 'RIVER MAP'] : ['RIVER MAP', 'TRY AGAIN']) : ['TRY AGAIN', 'RIVER MAP']);
+  G.menu = menu || (won ? (i >= W0 ? (wendNext(i) ? ['NEXT BRIDGE', 'TRY AGAIN', 'WEND MAP'] : ['WEND MAP', 'TRY AGAIN']) : !special(i) && i < LEVELS.length - 1 && unlocked(i + 1) ? ['NEXT BRIDGE', 'TRY AGAIN', 'RIVER MAP'] : ['RIVER MAP', 'TRY AGAIN']) : ['TRY AGAIN', i >= W0 ? 'WEND MAP' : 'RIVER MAP']);
   if (!G.plain && bestShot()) G.menu.splice(Math.min(1, G.menu.length), 0, 'WATCH BEST SHOT'); G.resultMenu = G.menu.slice();
   G.sel = 0;
 }
@@ -266,7 +267,7 @@ function handleEvents() {
     else if (e.e === 'hay') { sfx('hay', e.x); addFx({ k: 'glow', x: e.x, y: e.y, life: 0.8, s: 2.6 }); }
     else if (e.e === 'clang') { sfx('crown', e.x); goldStars(e.x, e.y + 1.4, 2, 2); }
     else if (e.e === 'crown') { sfx('crown', e.x); sfx('troll', e.x); goldStars(e.x, e.y, 6, 4); popText(e.x, e.y + 0.6, 'CROWN OFF!', true); G.shake = Math.min(1, G.shake + 0.4); }
-    else if (e.e === 'phase') { G.roarT = G.t; sfx('troll', e.x); sfx('crumble', e.x); G.shake = 1; G.banner = { text: e.phase === 2 ? 'OLD TOLLMAW GETS BACK UP!' : 'NOW HE WEARS THE IRON CROWN!', sub: e.phase === 2 ? 'HIS LADS REBUILD THE GATEHOUSE. MORE HEROES JOIN YOU' : 'KNOCK THE CROWN OFF, THEN KNOCK HIM DOWN', t: 0 }; }
+    else if (e.e === 'phase') { G.roarT = G.t; sfx('troll', e.x); sfx('crumble', e.x); G.shake = 1; const PT = G.S.level.phaseText; G.banner = PT ? { text: PT[e.phase - 2][0], sub: PT[e.phase - 2][1], t: 0 } : { text: e.phase === 2 ? 'OLD TOLLMAW GETS BACK UP!' : 'NOW HE WEARS THE IRON CROWN!', sub: e.phase === 2 ? 'HIS LADS REBUILD THE GATEHOUSE. MORE HEROES JOIN YOU' : 'KNOCK THE CROWN OFF, THEN KNOCK HIM DOWN', t: 0 }; }
     else if (e.e === 'power') {
       sfx({ bristle: 'split', cobble: 'drop', puff: 'puff', wick: 'flare', thistle: 'owl', burrow: 'drop', lily: 'stretch', shellby: 'whoosh' }[e.type], e.x); goldStars(e.x, e.y, 3, 3); if (e.type === 'thistle') sfx('seed', e.x);
       if (e.type === 'shellby') sfx('land', e.x);
@@ -339,6 +340,7 @@ function press(btn) {
   if (G.scene === 'title') { if (!G.menu) { titleMenu(); sfx('tick'); if (!MUS.cur) musicPlay('title'); if (!SAVE.seenIntro) { SAVE.seenIntro = true; save(); G.scene = 'intro'; G.introI = 0; G.introT2 = 0; G.menu = null; } return; } return menuPress(btn); }
   if (G.scene === 'intro') { if (btn === 'a' || btn === 'right') { G.introI++; G.introT2 = 0; sfx('tick'); } else if (btn === 'b' || btn === 'start') G.introI = 99; if (G.introI >= INTRO.length) { G.scene = 'title'; titleMenu(); } return; }
   if (G.scene === 'map') return mapPress(btn);
+  if (G.scene === 'wend') return wendPress(btn);
   if (G.scene === 'team') return teamPress(btn);
   if (G.scene === 'cottage') return cottagePress(btn);
   if (G.scene === 'book') return bookPress(btn);
@@ -349,7 +351,7 @@ function press(btn) {
     if (G.result || G.paused) return menuPress(btn);
     if (G.boonPick) { if (btn === 'left') { G.boonPick.sel = (G.boonPick.sel + 2) % 3; sfx('tick'); } else if (btn === 'right') { G.boonPick.sel = (G.boonPick.sel + 1) % 3; sfx('tick'); } else if (btn === 'a') pickBoon(G.boonPick.sel); else if (btn === 'x') rerollBoons(); return; }
     if (btn === 'a') { if (G.S.state === 'fly') usePower(); else if (!G.kbAim && !G.aim.drag) { G.kbAim = true; sfx('stretch'); } else fire(); }
-    else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', 'RIVER MAP', soundLabel(), musicLabel()]; G.sel = 0; sfx('tick'); }
+    else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', G.li >= W0 ? 'WEND MAP' : 'RIVER MAP', soundLabel(), musicLabel()]; G.sel = 0; sfx('tick'); }
     else if (btn === 'x') { startLevel(G.li, G.lastTeam || null); sfx('chime'); }
     else if (btn === 'y') { G.look = !G.look; sfx('tick'); }
     else if (btn === 'lb') swapHero('prev');
@@ -373,10 +375,10 @@ function menuPick(item) {
   else if (item === 'THE STORY') { G.scene = 'intro'; G.introI = 0; G.introT2 = 0; G.menu = null; }
   else if (item === 'CARRY ON') { G.paused = false; G.menu = null; }
   else if (item === 'START AGAIN' || item === 'TRY AGAIN') { G.paused = false; G.menu = null; startLevel(G.li, G.lastTeam || null); }
-  else if (item === 'RIVER MAP') { G.paused = false; G.menu = null; toMap(); }
+  else if (item === 'RIVER MAP' || item === 'WEND MAP') { G.paused = false; G.menu = null; toMap(); }
   else if (item === 'LEAVE THE SHOP') { G.shop = false; G.menu = null; }
   else if (G.shop && !G.shopTab && item !== 'HERO UPGRADES') { const it = SHOP.find((x) => item.startsWith(x.name)); if (it) { if ((SAVE.boosts || {})[it.k]) { sfx('back'); return; } if ((SAVE.acorns || 0) < it.cost) { sfx('back'); G.shopMsg = 'NOT ENOUGH ACORNS YET'; return; } SAVE.acorns -= it.cost; SAVE.boosts = SAVE.boosts || {}; SAVE.boosts[it.k] = true; save(); sfx('coin'); G.shopMsg = it.name + ' READY FOR YOUR NEXT BRIDGE'; G.menu = shopMenu(); } }
-  else if (item === 'NEXT BRIDGE') { G.menu = null; startLevel(G.li + 1); }
+  else if (item === 'NEXT BRIDGE') { G.menu = null; startLevel(G.li >= W0 ? wendNext(G.li) : G.li + 1); }
   else if (item === 'NEXT FORT') { G.menu = null; G.run.node = 'fort'; G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
   else if (item === 'CHOOSE YOUR ROAD') { G.menu = null; openFork([]); }
   else if (item === 'WATCH BEST SHOT') { startReplay(); }
@@ -392,13 +394,13 @@ function firstOpen() { for (let i = 0; i < LEVELS.length; i++) if (!(SAVE.stars[
 function shopMenu() { return SHOP.map((it) => it.name + ((SAVE.boosts || {})[it.k] ? '  (READY)' : '  ' + it.cost + ' ACORNS')).concat(['HERO UPGRADES', 'LEAVE THE SHOP']); }
 function upMenu() { return Object.keys(SIM.UPGRADES).map((h) => { const l = SAVE.up[h] || 0; return SIM.HERO[h].name + (l >= 3 ? '  GOLD (DONE)' : '  ' + SIM.UP_COST[l] + ' ACORNS'); }).concat(['BACK TO THE CART']); }
 function buyUpgrade(h) { const l = SAVE.up[h] || 0; if (l >= 3) { sfx('back'); return; } if (h === 'thistle' && !((SAVE.stars[5] || 0) > 0)) { sfx('back'); G.shopMsg = 'THISTLE JOINS AFTER GRUMBOLD\'S TOLL'; return; } const c = SIM.UP_COST[l]; if ((SAVE.acorns || 0) < c) { sfx('back'); G.shopMsg = 'NOT ENOUGH ACORNS YET'; return; } SAVE.acorns -= c; SAVE.up[h] = l + 1; save(); sfx('coin'); sfx('star'); G.shopMsg = SIM.HERO[h].name + ': ' + SIM.UPGRADES[h][l]; G.menu = upMenu(); }
-function toMap() { G.scene = 'map'; if (!special(G.li)) G.mapSel = G.li; G.S = null; G.walk = null; G.result = null; musicPlay('map'); }
+function toMap() { if (G.li >= W0 && G.scene !== 'title') { toWend(G.li); return; } G.scene = 'map'; if (!special(G.li)) G.mapSel = G.li; G.S = null; G.walk = null; G.result = null; musicPlay('map'); }
 function startGauntlet() { const pool = heroPool(); G.run = { k: 0, score: 0, seed: (Date.now() % 100000) + 7, heroes: [], boons: [], node: 'fort' }; for (let n = 0; n < 5; n++) G.run.heroes.push(pool[n % pool.length]); G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
 function mapPress(btn) {
   if (G.shop) { if (btn === 'b' || btn === 'x') { if (G.shopTab) { G.shopTab = null; G.menu = shopMenu(); G.sel = 0; } else { G.shop = false; G.menu = null; } sfx('back'); return; } return menuPress(btn); }
   if (G.walk) return; // the heroes are still walking to the next bridge
   if (btn === 'left' || btn === 'up') { if (G.mapSel > 0) { mapWalk(G.mapSel - 1); sfx('tick'); } }
-  else if (btn === 'right' || btn === 'down') { if (G.mapSel < LEVELS.length - 1 && unlocked(G.mapSel + 1)) { mapWalk(G.mapSel + 1); sfx('tick'); } else if (G.mapSel < LEVELS.length - 1 && gateFor(G.mapSel + 1) && (SAVE.stars[G.mapSel] || 0) > 0) { sfx('back'); G.gateMsg = 2.5; } }
+  else if (btn === 'right' || btn === 'down') { if (G.mapSel < LEVELS.length - 1 && unlocked(G.mapSel + 1)) { mapWalk(G.mapSel + 1); sfx('tick'); } else if (G.mapSel < LEVELS.length - 1 && gateFor(G.mapSel + 1) && (SAVE.stars[G.mapSel] || 0) > 0) { sfx('back'); G.gateMsg = 2.5; } else if (G.mapSel === LEVELS.length - 1 && wendReached()) { sfx('chime'); toWend(); } }
   else if (btn === 'a') { if (unlocked(G.mapSel)) { sfx('chime'); startLevel(G.mapSel); } }
   else if (btn === 'x') { G.shop = true; G.shopTab = null; G.shopMsg = ''; G.menu = shopMenu(); G.sel = 0; sfx('tick'); }
   else if (btn === 'y') { sfx('chime'); G.dailyLevel = makeDailyLevel(); startLevel(DAILY); }
@@ -414,7 +416,7 @@ function titleMenu() { G.menu = ['PLAY', 'THE STORY', soundLabel(), musicLabel()
 const PTR = { down: false, id: null };
 function hitButton(x, y) { for (let i = G.buttons.length - 1; i >= 0; i--) { const b = G.buttons[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b; } return null; }
 cv.addEventListener('pointerdown', (e) => {
-  audioInit(); if (!MUS.cur && AU.ready) musicPlay(G.S ? (G.S.level.boss ? 'boss' : 'area' + G.S.level.area) : G.scene === 'map' ? 'map' : 'title');
+  audioInit(); if (!MUS.cur && AU.ready) musicPlay(G.S ? (G.S.level.boss ? 'boss' : 'area' + (G.S.level.music != null ? G.S.level.music : G.S.level.area)) : G.scene === 'map' || G.scene === 'wend' ? 'map' : 'title');
   const x = e.clientX, y = e.clientY; const b = hitButton(x, y);
   if (b) { G.pressed = b; b.fn(); return; }
   if (G.scene === 'title') { if (!G.menu) press('a'); return; }
@@ -477,13 +479,14 @@ function drawWater(lv, x0w) { // painted river from x0w (world) to the right edg
   ctx.restore();
 }
 function drawPaintedGround(lv) {
+  const BR = SPR['bridge_' + lv.area] || SPR.bridge, BK = SPR['bank_' + lv.area] || SPR.bank; // Frostfen has its own snowy bridge and bank
   const z = G.cam.z; const rf = lv.riverFrom;
   // stone bridge, repeated from x = 5 (up to the broken end on river levels)
   if (rf == null || rf > 12) {
-    const bh = 3.0 * z, bw = bh * SPR.bridge.width / SPR.bridge.height; const [bx0, by] = W2S(5, 0.3); const bxEnd = rf != null ? W2S(rf, 0)[0] : W + bw;
+    const bh = 3.0 * z, bw = bh * BR.width / BR.height; const [bx0, by] = W2S(5, BR === SPR.bridge ? 0.3 : 0.42); const bxEnd = rf != null ? W2S(rf, 0)[0] : W + bw;
     if (rf != null) drawWater(lv, rf);
     ctx.save(); if (rf != null) { ctx.beginPath(); ctx.rect(-10, -10, bxEnd + 10, H + 20); ctx.clip(); }
-    for (let x = bx0; x < Math.min(bxEnd, W + bw); x += bw - 2) if (x + bw > -10) ctx.drawImage(SPR.bridge, x, by, bw, bh);
+    for (let x = bx0; x < Math.min(bxEnd, W + bw); x += bw - 2) if (x + bw > -10) ctx.drawImage(BR, x, by, bw, bh);
     ctx.restore();
     if (rf != null) { const e = SPR.bridge_end; const eh = bh * 1.05; if (e) { const ew = eh * e.width / e.height; ctx.drawImage(e, bxEnd - ew * 0.55, by - eh * 0.02, ew, eh); } }
   } else drawWater(lv, rf);
@@ -495,8 +498,8 @@ function drawPaintedGround(lv) {
     else { ctx.fillStyle = '#7a5232'; ctx.fillRect(-u.w / 2 * z, -u.h / 2 * z, u.w * z, u.h * z); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(-u.w / 2 * z, -u.h / 2 * z, u.w * z, u.h * z); }
     ctx.restore(); });
   // grassy left bank
-  const kh = 3.4 * z, kw = kh * SPR.bank.width / SPR.bank.height; const [kx, ky] = W2S(11.2 - kw / z, 1.0); // grass line sits ~0.29 of the way down the picture, so this puts the turf at y = 0 where the sling and heroes stand
-  ctx.drawImage(SPR.bank, kx, ky, kw, kh); if (kx > 0) { ctx.drawImage(SPR.bank, kx - kw + 2, ky, kw, kh); }
+  const kh = 3.4 * z, kw = kh * BK.width / BK.height; const [kx, ky] = W2S(11.2 - kw / z, 1.0); // grass line sits ~0.29 of the way down the picture, so this puts the turf at y = 0 where the sling and heroes stand
+  ctx.drawImage(BK, kx, ky, kw, kh); if (kx > 0) { ctx.drawImage(BK, kx - kw + 2, ky, kw, kh); }
 }
 
 // ---------- living backgrounds: things in the painted plate that move (positions are fractions of the plate) ----------
@@ -525,7 +528,8 @@ function drawWeather(lv, z, t) {
   if (a === 0 || a === 1) { const n = a === 0 ? 14 : 8; for (let i = 0; i < n; i++) { const sp = 0.5 + R(i, 1) * 0.6; const ph = (t * 0.06 * sp + R(i, 2)) % 1; const x = (R(i, 3) * 1.2 - 0.1) * W + Math.sin(t * sp * 1.7 + i) * 40 + (lv.wind || 0) * ph * 120, y = -20 + ph * (H + 40); drawLeaf(x, y, Math.max(7, z * 0.22), t * sp * 2 + i, i); } }
   (G.leaves || []).forEach((l, i) => { const [x, y] = W2S(l.x, l.y); drawLeaf(x, y, Math.max(7, z * 0.22), l.r, i); });
   if (a === 1) { const im = SPR.fx_mist; ctx.globalAlpha = 0.35; if (im) { const h = H * 0.3, w = h * im.width / im.height; const ox = -((t * 12 + G.cam.x * z * 0.3) % w); for (let x = ox; x < W; x += w - 1) ctx.drawImage(im, x, H * 0.62 + Math.sin(t * 0.3) * 8, w, h); } else { const g = ctx.createLinearGradient(0, H * 0.6, 0, H); g.addColorStop(0, 'rgba(240,230,250,0)'); g.addColorStop(1, 'rgba(240,230,250,0.6)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.6, W, H * 0.4); } ctx.globalAlpha = 1; }
-  if (a >= 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const n = a === 2 ? 16 : 24; for (let i = 0; i < n; i++) { const x = (R(i, 4) * W + Math.sin(t * 0.4 + i) * 60 + t * 6) % W, y = H * (0.25 + R(i, 5) * 0.6) + Math.sin(t * 0.9 + i * 2) * 30; const fl = 0.5 + 0.5 * Math.sin(t * (2 + R(i, 6) * 3) + i); const r = Math.max(2, z * 0.07) * (0.6 + fl * 0.6);
+  drawFrost(a, t);
+  if (a === 2 || a === 3) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const n = a === 2 ? 16 : 24; for (let i = 0; i < n; i++) { const x = (R(i, 4) * W + Math.sin(t * 0.4 + i) * 60 + t * 6) % W, y = H * (0.25 + R(i, 5) * 0.6) + Math.sin(t * 0.9 + i * 2) * 30; const fl = 0.5 + 0.5 * Math.sin(t * (2 + R(i, 6) * 3) + i); const r = Math.max(2, z * 0.07) * (0.6 + fl * 0.6);
     const im = SPR.fx_firefly; if (im) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.45 + fl * 0.55; const s2 = r * 6.5; ctx.drawImage(im, x - s2 / 2, y - s2 / 2, s2, s2); } else { const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3); g.addColorStop(0, 'rgba(255,230,140,' + (0.5 * fl + 0.2) + ')'); g.addColorStop(1, 'rgba(255,200,80,0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6); } } ctx.restore(); ctx.globalAlpha = 1; }
 }
 function drawLeaf(x, y, s, rot, i) { const im = SPR['fx_leaf_' + (i % 6)]; ctx.save(); ctx.translate(x, y); ctx.rotate(rot); if (im) { const w = s * 2, h = w * im.height / im.width; ctx.drawImage(im, -w / 2, -h / 2, w, h); } else { ctx.fillStyle = ['#d9772f', '#c8582c', '#e3a23a'][i % 3]; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.45, 0, 0, 7); ctx.fill(); } ctx.restore(); }
@@ -626,7 +630,7 @@ function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   if (u.gaspT != null && t - u.gaspT < 0.9) return 'scared';
   if (G.laughT != null && t - G.laughT > i * 0.07 && t - G.laughT < 1.9) return 'laugh';
   const vv = b.getLinearVelocity(); if (Math.abs(b.getAngularVelocity()) > 1.2 || (Math.abs(b.getAngle()) > 0.28 && Math.hypot(vv.x, vv.y) > 0.35)) return 'teeter';
-  if (u.t === 'tollmaw') { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); }
+  if (u.t === 'tollmaw' || u.t === 'frostqueen') { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); }
   if (u.hp < u.max * 0.5) return u.wet ? 'wet' : null; // hurt: dizzy pose
   { const ap = alivePose(b, u, i, t, aiming); if (ap) return ap; }
   if (aiming && !big) return 'duck';
@@ -724,7 +728,7 @@ function drawWorld() {
   G.fx.forEach((f) => drawFx(f, z));
   drawWeather(lv, z, t);
   // colour grade per area (evening, then night), then the firelight on top
-  const grade = ['rgba(0,0,0,0)', 'rgba(214,190,230,0.22)', 'rgba(120,108,190,0.3)', 'rgba(170,170,235,0.18)'][lv.area] || 'rgba(0,0,0,0)'; ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = grade; ctx.fillRect(-20, -20, W + 40, H + 40); ctx.restore();
+  const grade = ['rgba(0,0,0,0)', 'rgba(214,190,230,0.22)', 'rgba(120,108,190,0.3)', 'rgba(170,170,235,0.18)', 'rgba(196,222,248,0.2)'][lv.area] || 'rgba(0,0,0,0)'; ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = grade; ctx.fillRect(-20, -20, W + 40, H + 40); ctx.restore();
   // firelight: warm glow round fires, Wick and blasts
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const glow = (x, y, r, a) => { const [sx, sy] = W2S(x, y); const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * z); g.addColorStop(0, 'rgba(255,170,80,' + a + ')'); g.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = g; ctx.fillRect(sx - r * z, sy - r * z, r * z * 2, r * z * 2); };
@@ -890,15 +894,15 @@ function drawMap() {
   if (SPR.map) { const im = SPR.map; const kc = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * kc) / 2, (H - im.height * kc) / 2, im.width * kc, im.height * kc); ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.fillRect(0, 0, W, H); // whole map always in view, the same map dimmed behind it
     const k = Math.min(W / im.width, H / im.height) * 1.0; const w = im.width * k, h = im.height * k; G.mapRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; ctx.drawImage(im, G.mapRect.x, G.mapRect.y, w, h); }
   else { G.mapRect = null; ctx.fillStyle = '#efdcb6'; ctx.fillRect(0, 0, W, H); const R = rng(5); paintDabs(ctx, R, 0, 0, W, H, '#d9bf8f', 300, 60); paintDabs(ctx, R, 0, 0, W, H, '#fff3da', 200, 50); }
-  const pts = mapNodes(); const n = AREAS.length; const tM = G.t;
+  const pts = mapNodes(); const RA = AREAS.slice(0, 4); const n = RA.length; const tM = G.t;
   if (G.mapRect && SPR.map) { if (!G.mapChecked) { G.mapChecked = true; mapUnlockCheck(); if (G.selT == null) { G.selT = G.t; G.selFor = G.mapSel; } } mapWater(tM); mapLandmarks(tM); mapWeather(tM); }
   if (!SPR.map) {
-    AREAS.forEach((A, i) => { ctx.fillStyle = A.hill; ctx.globalAlpha = 0.14; ctx.fillRect(W * (0.02 + i * 0.24), H * 0.18, W * 0.235, H * 0.74); ctx.globalAlpha = 1; });
+    RA.forEach((A, i) => { ctx.fillStyle = A.hill; ctx.globalAlpha = 0.14; ctx.fillRect(W * (0.02 + i * 0.24), H * 0.18, W * 0.235, H * 0.74); ctx.globalAlpha = 1; });
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(0, pts[0][1] + 40 * u); pts.forEach((p) => ctx.lineTo(p[0], p[1] + 40 * u)); ctx.lineTo(W, pts[pts.length - 1][1] + 40 * u);
     ctx.strokeStyle = INK; ctx.lineWidth = 26 * u; ctx.stroke(); ctx.strokeStyle = '#8fa6c8'; ctx.lineWidth = 20 * u; ctx.stroke();
   }
   // area names over the first bridge of each area
-  AREAS.forEach((A, i) => { const p = pts[i * 3 + 1]; if (p) outlinedText(A.name, p[0], Math.max(96 * u, p[1] - 92 * u), 15 * u, '#fff1d6'); });
+  RA.forEach((A, i) => { const p = pts[i * 3 + 1]; if (p) outlinedText(A.name, p[0], Math.max(96 * u, p[1] - 92 * u), 15 * u, '#fff1d6'); });
   // the road between bridges
   if (!SPR.map) { ctx.setLineDash([8 * u, 10 * u]); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = 'rgba(90,49,40,0.85)'; ctx.lineWidth = 4 * u; ctx.lineCap = 'round'; ctx.stroke(); ctx.setLineDash([]); }
   pts.forEach((p, i) => {
@@ -947,6 +951,7 @@ function drawMap() {
   if (!SAVE.weekly[weekKey().key]) { const pk = (G.t * 0.8) % 1; ctx.strokeStyle = 'rgba(245,197,66,' + (1 - pk) * 0.8 + ')'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(lx + bs / 2, by - (bs + 20 * u) * 2 + bs / 2, bs * (0.5 + pk * 0.3), 0, 7); ctx.stroke(); }
   arcadeButton('cottage', lx, by, bs, 'green', imgIcon('ic_cottage'), () => mapPress('start')); mapButtonLife(u, G.t, bs, lx, by); outlinedText('COTTAGE', lx + bs / 2, by + bs + 8 * u, 12 * u, '#fff8ec');
   outlinedText(totalStars() + ' / ' + LEVELS.length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
+  drawWendSign(u);
   drawRetakeMsg(u);
   if (G.shop) drawShop(u);
 }
@@ -1077,6 +1082,7 @@ function render() {
   G.buttons = []; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (G.scene === 'title') { drawTitle(); filmPass(); return; }
   if (G.scene === 'map') { drawMap(); filmPass(); return; }
+  if (G.scene === 'wend') { drawWend(); filmPass(); return; }
   if (G.scene === 'intro') { drawIntro(); filmPass(); return; }
   if (G.scene === 'team') { drawTeam(); filmPass(); return; }
   if (G.scene === 'cottage') { drawCottage(); filmPass(); return; }

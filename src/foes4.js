@@ -25,7 +25,20 @@ function v4Events(e) {
   if (e.e === 'block') { sfx('crown', e.x); sfx('wood', e.x, 4); popText(e.x, e.y + 0.6, 'BLOCKED!', false); for (let n = 0; n < 3; n++) addFx({ k: 'chip', im: 'fx_chip_wood_' + n, x: e.x, y: e.y, vx: -2 - Math.random() * 3, vy: 2 + Math.random() * 3, life: 0.9, s: 0.12, g: true, rot: Math.random() * 6 }); return true; }
   if (e.e === 'cast') { sfx('chime'); popText(e.x, e.y + 1.4, 'THE SHAMAN HEALS ' + (e.n > 1 ? e.n + ' FOES' : 'A FOE'), true); return true; }
   if (e.e === 'heal') { for (let n = 0; n < 3; n++) addFx({ k: 'heal', x: e.x + (Math.random() - 0.5) * 0.8, y: e.y + 0.2 + Math.random() * 0.6, vy: 0.9, life: 1.1, s: 0.42 }); return true; }
+  if (e.e === 'icicle') { sfx('ice', e.x); return true; }
+  if (e.e === 'slid') { sfx('whoosh', e.x); popText(e.x, e.y + 1, 'SLID AWAY!', false); return true; }
+  if (e.e === 'freeze') { sfx('ice', e.x); sfx('ice', e.x + 2); G.shake = Math.min(1, G.shake + 0.5); G.freezeT = G.t; for (let n = 0; n < 14; n++) addFx({ k: 'chip', im: 'fx_chip_ice_' + (n % 3), x: e.x + (Math.random() - 0.5) * 8, y: e.y + Math.random() * 3, vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 4, life: 1.0, s: 0.22, vr: (Math.random() - 0.5) * 8, g: true }); return true; }
   if (e.e === 'snap') { sfx('rope', e.x); popText(e.x, e.y + 1.0, 'SNAP!', false); return true; }
   return false;
 }
 function drawHealFx(f, x, y, k, z) { const im = SPR.fx_heal; if (!im) return; const w = f.s * z * (1 + k * 0.4), h = w * im.height / im.width; ctx.globalAlpha = 1 - k; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1; }
+
+// Frostfen: a frosty flash when the Queen freezes her fort, and snow drifting down (code-drawn dots, like the gold stars)
+function drawFrost(a, t) {
+  if (a !== 4) return; ctx.save(); ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 46; i++) { const r1 = Math.sin(i * 12.9898) * 43758.5453, r2 = Math.sin(i * 78.233) * 12345.678; const fx = r1 - Math.floor(r1), fy = r2 - Math.floor(r2);
+    const sp = 0.4 + fx * 0.6, ph = (t * 0.05 * sp + fy) % 1; const x = ((fx * 1.3 - 0.15) * W + Math.sin(t * sp * 1.3 + i) * 30 + W * 2) % W, y = -10 + ph * (H + 20); const r = 1.4 + fy * 2.6;
+    ctx.globalAlpha = 0.35 + fx * 0.45; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  if (G.freezeT != null && G.t - G.freezeT < 1.4) { ctx.globalAlpha = 0.5 * (1 - (G.t - G.freezeT) / 1.4); ctx.fillStyle = '#d8ecff'; ctx.fillRect(0, 0, W, H); }
+  ctx.restore(); ctx.globalAlpha = 1;
+}

@@ -98,9 +98,9 @@ function drawHero(c, type, r, t, opts) {
 }
 const FOE_POSE_K = 1 / 0.72; // the v3.2 foe pose sheets are stored at 72% to keep the page small
 // a painted foe pose centred on (0,0) at the foe's usual scale (used for the KO tumble)
-const FOE_WK = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85, ogre: 2.75, ropegob: 3.0, shaman: 2.9 }; // drawn width of the neutral pose, in foe radii
+const FOE_WK = { goblin: 2.7, imp: 2.9, mossback: 2.9, troll: 2.5, tollmaw: 2.85, ogre: 2.75, ropegob: 3.0, shaman: 2.9, frostqueen: 2.7 }; // drawn width of the neutral pose, in foe radii
 function drawFoePose(c, type, r, name) { const sp = SPR['foe_' + type + '_' + name] || SPR['foe_' + type + '_ko']; const ref = SPR['foe_' + type + '_n'] || SPR['foe_' + type]; if (!sp || !ref) return; const wk = FOE_WK[type] || 2.6; const k = wk * r / ref.width * FOE_POSE_K, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w / 2, -h / 2, w, h); }
-const FOE_COL = { goblin: '#e88a35', imp: '#8fae3e', mossback: '#d9893c', troll: '#8f97a6', tollmaw: '#8a8ea0' };
+const FOE_COL = { goblin: '#e88a35', imp: '#8fae3e', mossback: '#d9893c', troll: '#8f97a6', tollmaw: '#8a8ea0', frostqueen: '#9fc4e6', ogre: '#8f7a5a', ropegob: '#e88a35', shaman: '#b05a8a' };
 function drawFoe(c, type, r, t, u) {
   const lw = Math.max(1.2, r * (type === 'troll' || type === 'tollmaw' ? 0.06 : 0.1));
   const hurt = u && u.hp < u.max * 0.5; const mood = u && u.dizzy > 0 ? 'dizzy' : (hurt ? 'dizzy' : 'cross'); const look = -1;
@@ -172,6 +172,7 @@ function drawPiece(c, u, hw, hh, t) {
     if (u.hold) { c.save(); c.translate(0, hh * 0.25); drawHero(c, u.hold, hh * 0.6, t, { idle: true, cover: Math.sin(t * 1.3 + u.id) > 0.3 }); c.restore(); }
     const post = SPR.pc_post, plank = SPR.pc_plank; if (post) { [-0.82, -0.27, 0.27, 0.82].forEach((k) => { c.drawImage(post, k * hw - hw * 0.13, -hh * 1.02, hw * 0.26, hh * 2.04); }); } if (plank) { c.drawImage(plank, -hw * 1.12, -hh * 1.18, hw * 2.24, hh * 0.42); c.drawImage(plank, -hw * 1.12, hh * 0.78, hw * 2.24, hh * 0.4); }
     return; }
+  if (u.s === 'icicle' && SPR.pc_icicle1) { const im = SPR['pc_icicle' + (1 + (u.id || 0) % 6)] || SPR.pc_icicle1, h = hh * 2.3, w = h * im.width / im.height; c.drawImage(im, -w / 2, -h / 2, w, h); return; } // one hanging icicle (painted), point down
   if (u.m === 'sign' && SPR.sign) { const im = SPR.sign; c.drawImage(im, -hw * 1.1, -hh * 1.15, hw * 2.2, hh * 2.3); return; }
   const mk = u.m === 'ice' ? (hw > hh * 1.8 || hh > hw * 1.8 ? 'pc_ice' : 'pc_iceblock') : u.m === 'moss' ? 'pc_moss' : u.m === 'hay' ? 'pc_hay' : null;
   if (mk && SPR[mk]) { const im = SPR[mk]; c.save(); if (mk === 'pc_ice' && hh > hw) c.rotate(Math.PI / 2); const W = hh > hw && mk === 'pc_ice' ? hh : hw, H = hh > hw && mk === 'pc_ice' ? hw : hh;
