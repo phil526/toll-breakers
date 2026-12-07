@@ -273,6 +273,7 @@ function handleEvents() {
       sfx({ bristle: 'split', cobble: 'drop', puff: 'puff', wick: 'flare', thistle: 'owl', burrow: 'drop', lily: 'stretch', shellby: 'whoosh' }[e.type], e.x); goldStars(e.x, e.y, 3, 3); if (e.type === 'thistle') sfx('seed', e.x);
       if (e.type === 'shellby') sfx('land', e.x);
       if (e.type === 'wick') addFx({ k: 'glow', x: e.x, y: e.y, life: 0.6, s: 3.2 });
+    } else if (e.e === 'gone' && e.wet && HPOSE(e.type, 'shake')) { addFx({ k: 'shaker', x: e.x, y: SIM.WATER + 0.1, life: 1.7, t2: e.type, r: e.r || SIM.HERO[e.type].r }); // v4.8: out of the river, shaking dry like a dog
     } else if (e.e === 'gone' && e.still && SPR['hero_' + e.type + '_walk_0']) { addFx({ k: 'walker', x: e.x, y: e.y, life: 2.8, t2: e.type, r: e.r || SIM.HERO[e.type].r });
     } else if (e.e === 'gone') { for (let i = 0; i < 3; i++) addFx({ k: 'smoke', x: e.x, y: e.y + 0.3, vx: (Math.random() - 0.5), vy: 0.8, life: 0.6, s: 0.3, col: '#efe4f0' }); }
   });
@@ -636,9 +637,10 @@ function foePose(b, u, i, nF, t, aiming, fl, tauntOn) {
   if (u.ouchT != null && S.t - u.ouchT < 0.45 && u.hp > 0) return 'ouch';
   const v4 = v4Pose(S, u); if (v4) return v4;
   if (u.gaspT != null && t - u.gaspT < 0.9) return 'scared';
+  { const hr = foeHeroReact(b, u, i, t); if (hr) return hr; } // v4.8: reacts to who is in the sling, braces when a hero is about to hit
   if (G.laughT != null && t - G.laughT > i * 0.07 && t - G.laughT < 1.9) return 'laugh';
   const vv = b.getLinearVelocity(); if (Math.abs(b.getAngularVelocity()) > 1.2 || (Math.abs(b.getAngle()) > 0.28 && Math.hypot(vv.x, vv.y) > 0.35)) return 'teeter';
-  if (u.t === 'tollmaw' || SIM.isBoss(u)) { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); }
+  if (u.t === 'tollmaw' || SIM.isBoss(u)) { if (G.roarT != null && t - G.roarT < 1.6) return 'roar'; if (G.hammerT != null && t - G.hammerT < 1.3) return 'hammer_' + (Math.floor((t - G.hammerT) * 5) % 2); if (G.taunt > 0) return 'taunt_' + (Math.floor(t * 4) % 2); const hb = bossHabit(u, t); if (hb && !aiming) return hb; } // v4.8: a boss habit between turns
   if (u.hp < u.max * 0.5) return u.wet ? 'wet' : null; // hurt: dizzy pose
   { const ap = alivePose(b, u, i, t, aiming); if (ap) return ap; }
   if (aiming && !big) return 'duck';
@@ -661,7 +663,7 @@ function drawRibbons(z, t) {
 }
 const GROUND_Y = 0.02; // top of the turf on the left bank (feet go here)
 function drawWorld() {
-  const S = G.S; const lv = S.level; const z = G.cam.z; const t = G.t;
+  const S = G.S; const lv = S.level; const z = G.cam.z; const t = G.t; slingWatch(t);
   drawBackdrop(lv.area, G.cam.x, z);
   drawLivingBackground(lv, z, t);
   drawGround(lv, lv.area);
@@ -679,7 +681,8 @@ function drawWorld() {
     const r = SIM.HERO[type].r; const ph = (t * 1.6 + i * 0.37) % 1; const bob = i === 0 && ph < 0.25 ? Math.sin(ph / 0.25 * Math.PI) * 0.18 : 0;
     const gx = -3.0 - i * 0.95; const [sx, sy] = W2S(gx, GROUND_Y); ctx.fillStyle = 'rgba(40,24,30,' + (0.32 - bob) + ')'; ctx.beginPath(); ctx.ellipse(sx, sy, r * z * (0.95 - bob), r * z * 0.22, 0, 0, 7); ctx.fill();
     const [x, y] = W2S(gx, GROUND_Y + r + bob); ctx.save(); ctx.translate(x, y); const rc = G.react && t > G.react.t + i * 0.09 && t < G.react.until + i * 0.09 ? G.react.k : null;
-    drawHero(ctx, type, r * z, t + i * 0.37, { idle: true, cover: rc === 'cover', cheer: rc === 'cheer' || (!SIM.foesLeft(S) && ((t * 2 + i) % 2 < 1.4)) }); ctx.restore(); });
+    const qo = queueOpts(type, i, t, rc); const hop2 = qo.hop ? Math.abs(Math.sin(t * 6 + i)) * r * z * 0.35 : 0; const br = Math.sin(t * 2.4 + i) * 0.022; // v4.8: habits, watching, wincing, dancing, breathing
+    ctx.translate(0, r * z - hop2); ctx.scale(1 - br * 0.6, 1 + br); ctx.translate(0, -r * z); qo.hatRot = hatSpring('q' + i, t, hop2 ? Math.sin(t * 12 + i) * 40 : 0); drawHero(ctx, type, r * z, t + i * 0.37, qo); ctx.restore(); });
   if (S.queue.length > 1 && canAimOrHop() && S.used === 0 && G.hint <= 0 && !G.aim.drag) { const [x, y] = W2S(-3.0, GROUND_Y + 1.25); text(IS_TOUCH ? 'TAP A HERO TO SWAP' : PAD.used ? 'LB / RB SWAP' : 'Q / E SWAP', x, y, Math.max(11, z * 0.32), '#fff8ec'); }
   if (onSling) { // hop from the log to the pouch
     const r = SIM.HERO[onSling].r; const pull = canAim() ? aimPull() : { x: 0, y: 0 }; const k = clamp(1 - G.hop, 0, 1);
@@ -692,6 +695,7 @@ function drawWorld() {
       const ax = f > 0.05 ? Math.atan2(-pull.y, pull.x) : Math.PI / 2; let la = ax + Math.PI; if (la > Math.PI) la -= Math.PI * 2; const sq = 0.16 * f + 0.22 * land * Math.sin(land * Math.PI);
       ctx.rotate(ax); ctx.scale(1 - sq, 1 + sq * 0.7); ctx.rotate(-ax); ctx.rotate(clamp(la, -1.2, 1.2) * 0.25 * f);
       drawHero(ctx, onSling, r * z, t, { pull: st + look });
+      if (f > 0.88) { if (G.fullSince == null) G.fullSince = t; } else G.fullSince = null; ctx.restore(); ctx.save(); ctx.translate(x, y); drawNerves(0, 0, r * z, G.fullSince == null ? 0 : t - G.fullSince); // v4.8: nerves at full stretch
     } else if (k > 0.06) { // hop-in: curl up and somersault into the pouch (Thistle flutters in)
       const e3 = (k - 0.06) / 0.91, sp3 = e3 * e3 * (3 - 2 * e3); if (onSling !== 'thistle') ctx.rotate(sp3 * Math.PI * 2); else ctx.rotate(-0.25 + sp3 * 0.25);
       drawHero(ctx, onSling, r * z, t, { fly: true });
@@ -717,17 +721,18 @@ function drawWorld() {
   S.foes.forEach((b, i) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); aliveTick(u); const [x, y] = W2S(p.x + (u.dx || 0) + aliveShake(u), p.y);
     u.mood = u.hp < u.max * 0.5 || u.wet ? 'ko' : (G.taunt > 0 && (u.t === 'troll' || u.t === 'mossback' || u.t === 'tollmaw')) ? 'angry' : (aiming && (u.t === 'goblin' || u.t === 'imp')) ? 'scared' : null;
     u.pose = lobberPose(u) || foePose(b, u, i, nF, t, aiming, fl, tauntOn);
-    drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y); ctx.rotate(-b.getAngle() * 0.5); if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); drawBubble(u, x, y, z, t); });
-  ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); ctx.shadowBlur = 3;
+    const drop = bossEntrance(u, x, t, z); drawFoeRope(b, u, z); ctx.save(); ctx.translate(x, y - drop); ctx.rotate(-b.getAngle() * 0.5); { const jg = foeJiggle(u, t); if (jg) { ctx.translate(0, u.r * z); ctx.transform(1, 0, jg, 1 - Math.abs(jg) * 0.4, 0, 0); ctx.translate(0, -u.r * z); } } if (u.poseFlip) ctx.scale(-1, 1); drawFoe(ctx, u.t, u.r * z, t, u); ctx.restore(); drawFoeExtras(b, u, x, y, z); aliveExtras(u, x, y, z); drawBubble(u, x, y, z, t); });
+  ctx.shadowBlur = 0; S.foes.forEach((b) => { const u = b.getUserData(); if (u.dead) return; const p = b.getPosition(); const [x, y] = W2S(p.x + (u.dx || 0), p.y); if (x > -60 && x < W + 60) drawFoeBar(b, u, x, y, z); }); drawFoeTalk(t, z); ctx.shadowBlur = 3;
   drawRock(z); drawFlood(z); drawGusts();
   // heroes in flight
   S.heroes.forEach((b) => { const u = b.getUserData(); const p = b.getPosition(); const [x, y] = W2S(p.x, p.y); ctx.save(); ctx.translate(x, y); const vv = b.getLinearVelocity();
     if (u.lt == null) u.lt = t; const age = t - u.lt; const va = -Math.atan2(vv.y, vv.x); const blur = !u.hitT && age < 0.13 && Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05 && SPR['hero_' + u.type + '_blur'];
     if (!u.hitT && age < 0.6) { const s2 = 1 + 0.42 * Math.exp(-age * 8) * Math.cos(age * 24); ctx.rotate(va); ctx.scale(s2, 1 / s2); ctx.rotate(-va); } // pop long and thin, then wobble back round
     if (u.hitT) { if (u.ht == null) u.ht = t; const e2 = 0.3 * Math.exp(-(t - u.ht) * 10) * Math.cos((t - u.ht) * 30); if (Math.abs(e2) > 0.01) ctx.scale(1 + e2, 1 - e2); } // squash on the first bump
-    const hpose = u.dig && !u.hitT ? 'dive' : u.roll != null && S.t - u.roll < u.rollT ? 'roll' : null;
-    if (hpose === 'dive') ctx.rotate(va - 0.6); else if (blur || (u.type === 'wick' && !u.hitT)) ctx.rotate(va); else if (u.type === 'thistle' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, Math.abs(vv.x) + 0.01) * 0.35); else ctx.rotate(-b.getAngle());
-    const sc = u.r / SIM.HERO[u.type].r; ctx.scale(sc, sc); drawHero(ctx, u.type, SIM.HERO[u.type].r * z, t, { mood: u.hitT && !hpose ? 'dizzy' : null, fly: true, blur: !!blur && !hpose, pose: hpose }); ctx.restore(); });
+    const hpose = u.dig && !u.hitT ? 'dive' : u.roll != null && S.t - u.roll < u.rollT ? 'roll' : !u.hitT && !blur && age < 0.5 && HPOSE(u.type, 'launch') ? 'launch' : null; // v4.8: a heroic launch pose for the first half second
+    if (hpose === 'dive') ctx.rotate(va - 0.6); else if (hpose === 'launch') ctx.rotate(va * 0.6); else if (blur || (u.type === 'wick' && !u.hitT)) ctx.rotate(va); else if (u.type === 'thistle' && !u.hitT) ctx.rotate(-Math.atan2(vv.y, Math.abs(vv.x) + 0.01) * 0.35); else ctx.rotate(-b.getAngle());
+    const sc = u.r / SIM.HERO[u.type].r; ctx.scale(sc, sc); drawHero(ctx, u.type, SIM.HERO[u.type].r * z, t, { mood: u.hitT && !hpose ? 'dizzy' : null, fly: true, blur: !!blur && !hpose, pose: hpose, hatRot: hatSpring('f' + u.type, t, u.hitT && t - (u.ht || t) < 0.05 ? 60 : -vv.y * 0.6) }); ctx.restore();
+    if (u.lt === G.launchT || Math.abs(u.lt - (G.launchT == null ? -9 : G.launchT)) < 0.05) drawCry(u.type, x, y, age, z); });
   ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
   drawSling(true);
   // fire on burning pieces
@@ -767,9 +772,11 @@ function drawFx(f, z) {
   else if (f.k === 'mound') { const im = SPR['fx_dust_' + (Math.floor(f.t * 14) % 4)] || SPR.fx_dust_0; if (im) { const w = f.s * z * 1.8, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h * 0.8, w, h); } } // Burrow tunnelling under the fort
   else if (f.k === 'popup') { const R = SIM.HERO.burrow.r * z, up = Math.sin(Math.min(1, k * 1.25) * Math.PI); ctx.save(); ctx.beginPath(); ctx.rect(x - R * 3, y - R * 6, R * 6, R * 6); ctx.clip(); ctx.translate(x, y + R * 2.4 - up * R * 3.2); drawHero(ctx, 'burrow', R, f.t, { cheer: true }); ctx.restore(); } // he pops his head up, then ducks back down
   else if (f.k === 'tongue' && SPR.fx_tongue) { const [tx, ty] = W2S(f.tx, f.ty); const d = Math.hypot(tx - x, ty - y), reach = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65 * 0.9, im = SPR.fx_tongue, h = f.s * z * 1.2; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ty - y, tx - x)); ctx.drawImage(im, 0, -h / 2, Math.max(h, d * reach), h); ctx.restore(); } // Lily's sticky tongue
+  else if (f.k === 'shaker') { const R = f.r * z; const up = Math.min(1, f.t / 0.3); ctx.save(); ctx.translate(x + Math.sin(f.t * 40) * R * 0.08 * (f.t > 0.3 ? 1 : 0), y - (up - 1) * R * 2); ctx.globalAlpha = clamp((f.life - f.t) / 0.4, 0, 1); drawHero(ctx, f.t2, R, f.t, { pose: 'shake' }); ctx.restore(); ctx.globalAlpha = 1;
+    if (f.t > 0.3 && Math.random() < 0.5) addFx({ k: 'drop', v: Math.floor(Math.random() * 3), x: f.x + (Math.random() - 0.5) * f.r * 2, y: f.y + f.r * 1.2, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, life: 0.6, s: 0.08 }); }
   else if (f.k === 'walker') { // hero sits dizzy with circling stars, then totters off home and fades
     const R = f.r * z; ctx.save(); ctx.translate(x, y); ctx.globalAlpha = clamp((f.life - f.t) / 0.5, 0, 1);
-    if (f.t < 0.9) { drawHero(ctx, f.t2, R, f.t, { mood: 'dizzy' }); }
+    if (f.t < 0.9) { const fp = HPOSE(f.t2, 'flat') && f.t < 0.4 ? 'flat' : HPOSE(f.t2, 'daze') ? 'daze' : null; if (fp === 'flat') { const sq = 1 + 0.25 * Math.exp(-f.t * 12) * Math.cos(f.t * 30); ctx.translate(0, R); ctx.scale(sq, 1 / sq); ctx.translate(0, -R); } drawHero(ctx, f.t2, R, f.t, fp ? { pose: fp } : { mood: 'dizzy' }); }
     else { const wt = f.t - 0.9; ctx.translate(0, -Math.abs(Math.sin(wt * 9)) * R * 0.18); ctx.rotate(Math.sin(wt * 4.5) * 0.12); ctx.scale(-1, 1); drawHero(ctx, f.t2, R, f.t, { walk: Math.floor(wt * 6) }); }
     ctx.restore(); ctx.globalAlpha = 1; }
   else if (f.k === 'bonk' || f.k === 'freed') { ctx.save(); ctx.translate(x, y); ctx.rotate(f.k === 'bonk' ? f.rot : -f.t * 8); ctx.globalAlpha = k > 0.75 ? (1 - k) * 4 : 1; drawHero(ctx, f.t2, f.s * z, G.t, { mood: f.k === 'bonk' ? 'dizzy' : null, fly: f.k === 'freed', cheer: f.k === 'freed' }); ctx.restore(); ctx.globalAlpha = 1; }
@@ -858,6 +865,7 @@ function drawResult(u) {
     if (got && appear > 0 && appear < 0.05 && R.shown <= i) { R.shown = i + 1; sfx('star'); }
     star(ctx, cx + (i - 1) * 80 * u, top + 92 * u - (i === 1 ? 10 * u : 0), s, got && appear > 0 ? '#f5c542' : '#c9b9a3', 3); }
   text('SCORE ' + R.score.toLocaleString('en-GB') + (R.bonus ? '   (SPARE HEROES +' + R.bonus.toLocaleString('en-GB') + ')' : ''), cx, top + 128 * u, 15 * u);
+  drawResultTeam(R, cx, top, u); // v4.8: the team dances (or droops) beside the score card
   if (R.t > 0.6) drawMenu(G.menu, cx, top + 250 * u + extra, u * 0.9);
 }
 function drawTitle() {
@@ -952,6 +960,7 @@ function drawMap() {
     const q = mapPoint(pts, clamp(f - dir * j * 0.16, 0, pts.length - 1)); const hop = cheer && !G.walk ? Math.abs(Math.sin((G.t - G.arriveT) * 9 + j)) * 8 * u : 0; muHero(ty, q[0] - dir * j * 4 * u, q[1] - 30 * u - hop, (j ? 13 : 16) * u, !!G.walk, j === 0, j, dir < 0, cheer && j % 2 === 0); });
   muArrive(P, !!G.walk); muPops(u);
   if (G.mapRect && SPR.map) { mapGeese(tM); mapFrame(tM); mapUnlockDraw(u, pts); mapStarsDraw(u); mapPreview(u, pts); }
+  muNextFlag(P, u, G.t); // on top of the preview card: the next bridge must always be findable
   // top bar: title, acorns, back
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: '#6b3f2a' }); text('THE RIVER WEND', W / 2, 16 + 27 * u, 24 * u);
   acornIcon(12 + 56 * u + 26 * u, 12 + 28 * u, 15 * u); outlinedText(String(SAVE.acorns || 0), 12 + 56 * u + 46 * u, 13 + 28 * u, 18 * u, '#fff8ec', 'left');

@@ -500,7 +500,7 @@ SIM.step = function (S, dt) {
     const slow = Math.hypot(v.x, v.y) < 0.6; if (slow) u.still = (u.still || 0) + dt; else u.still = 0;
     const done = u.still > 0.6 || u.wet > 1.0 || (u.hitT && p.x > S.level.right + 2) || (u.hitT && S.t - u.hitT > 3.5 && !(u.roll != null && S.t - u.roll < u.rollT)); // quicker turns (v4.2): a hero that has stopped, or has been rolling about for 3.5 s after its first hit, hops off
     if (p.x > S.level.right + 25 || p.x < -30 || p.y < -10 || done || S.t - u.born > 9 || u.under) {
-      S.events.push({ e: 'gone', x: p.x, y: p.y, type: u.type, r: u.r, still: done && !u.wet && !u.under, under: !!u.under }); S.world.destroyBody(b); u.gone = true; return false;
+      S.events.push({ e: 'gone', x: p.x, y: p.y, type: u.type, r: u.r, still: done && !u.wet && !u.under, under: !!u.under, wet: !!u.wet && !u.under }); S.world.destroyBody(b); u.gone = true; return false;
     }
     return true;
   });

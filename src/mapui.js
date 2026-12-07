@@ -15,16 +15,16 @@ function muSpr(name, x, y, h, o) { // a sticker centred on screen point (x, y); 
 const muBossOf = (lv) => { if (!lv || !lv.boss) return null; const f = (lv.foes || []).find((q) => SIM.isBoss({ kind: 'foe', t: q.t })); return f ? f.t : 'tollmaw'; };
 // ---------- the page model ----------
 function muRiverPage(pts, u) {
-  const nodes = pts.map((p, i) => ({ id: 'r' + i, p, open: unlocked(i), done: (SAVE.stars[i] || 0) > 0, lv: LEVELS[i], area: LEVELS[i].area, stars: SAVE.stars[i] || 0, sel: i === G.mapSel }));
+  const nodes = pts.map((p, i) => ({ id: 'r' + i, p, open: unlocked(i), done: (SAVE.stars[i] || 0) > 0, lv: LEVELS[i], area: LEVELS[i].area, stars: SAVE.stars[i] || 0, sel: i === G.mapSel, num: bridgeLabel(i).replace('BRIDGE ', '') }));
   const segs = []; for (let i = 1; i < nodes.length; i++) segs.push({ a: nodes[i - 1], b: nodes[i] });
-  return muFinish({ key: 'river', look: 'morning', nodes, segs, u, R: G.mapRect, crowSeg: 4, lead: null });
+  return muFinish({ key: 'river', look: 'morning', nodes, segs, u, R: G.mapRect, crowSeg: 4, lead: null, walkTo: (n) => { if (!G.walk && !G.unlock) { mapWalk(+n.id.slice(1)); sfx('hop'); } } });
 }
 function muWendPage(PG, u) {
   const keys = PG.route; const node = {}; const nodes = [];
   keys.forEach((k) => { const i = W0 + k, lv = LEVELS.wend[k]; if (!lv) return; const sec = WEND_SECRET[k] != null, bon = WEND_BONUS[k] != null; const open = wendOpen(i);
-    if (sec && !open) return; node[k] = { id: 'w' + k, p: wendPt(k), open, done: (SAVE.stars[i] || 0) > 0, lv, area: lv.area, stars: SAVE.stars[i] || 0, sel: i === G.wendSel, side: sec || bon }; nodes.push(node[k]); });
+    if (sec && !open) return; node[k] = { id: 'w' + k, p: wendPt(k), open, done: (SAVE.stars[i] || 0) > 0, lv, area: lv.area, stars: SAVE.stars[i] || 0, sel: i === G.wendSel, side: sec || bon, num: sec || bon ? '★' : wendLabel(i).replace('BRIDGE ', '') }; nodes.push(node[k]); });
   const segs = []; let prev = null; keys.forEach((k) => { const n = node[k]; if (!n) return; if (n.side) { if (prev) segs.push({ a: prev, b: n, spur: true }); return; } if (prev) segs.push({ a: prev, b: n }); prev = n; });
-  const realm = PG === PAGES[1]; return muFinish({ key: realm ? 'realm' : 'wend', look: realm ? 'dusk' : 'golden', nodes, segs, u, R: G.wendRect, crowSeg: realm ? 2 : 7 });
+  const realm = PG === PAGES[1]; return muFinish({ key: realm ? 'realm' : 'wend', look: realm ? 'dusk' : 'golden', nodes, segs, u, R: G.wendRect, crowSeg: realm ? 2 : 7, walkTo: (n) => { if (!G.wendWalk) { const to = W0 + +n.id.slice(1); G.wendWalk = { from: G.wendSel, to, t: 0 }; G.wendSel = to; sfx('hop'); } } });
 }
 function muFinish(P) {
   P.k = P.R ? P.R.w / 1318 : 1;
@@ -74,9 +74,16 @@ function muPaws(s, upTo, u, gold) { // hedgehog paw prints stepping along the ro
 function muRoads(P) {
   const u = P.u, t = G.t; muInitSeen();
   if (!MU.ink && !(P.key === 'river' && G.unlock && G.unlock.t < 0.5)) { const s = P.segs.find((q) => q.walked && !SAVE.roadSeen[q.id]); if (s) MU.ink = { id: s.id, t: 0 }; }
+  const R = P.R; if (R) { ctx.fillStyle = 'rgba(40,20,40,0.16)'; ctx.fillRect(R.x, R.y, R.w, R.h); } // fade the busy painting a touch so the road reads
+  const road = (s, k, col, w) => { const bow = s.spur ? -s.len * 0.12 : s.len * 0.05; ctx.beginPath(); for (let i = 0; i <= 16; i++) { const [x, y] = segPt(s, i / 16 * k, bow); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); };
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  P.segs.forEach((s) => road(s, 1, 'rgba(58,31,61,0.9)', (s.walked ? 12 : 9) * u)); // ink outline under everything, so the whole route joins up
+  P.segs.forEach((s) => { const inking = MU.ink && MU.ink.id === s.id; const k = !s.walked ? 0 : inking ? clamp(MU.ink.t / 1.4, 0, 1) : SAVE.roadSeen[s.id] ? 1 : 0;
+    road(s, 1, s.walked ? '#cbbfa8' : 'rgba(150,140,155,0.95)', (s.walked ? 8 : 5.5) * u); if (k > 0) road(s, k, '#f3cf6e', 8 * u); });
+  ctx.restore();
   P.segs.forEach((s) => {
     if (s.boss) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,90,40,' + (0.16 + Math.sin(t * 5) * 0.05) + ')'; ctx.lineWidth = 14 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(s.a.p[0], s.a.p[1]); ctx.lineTo(s.b.p[0], s.b.p[1]); ctx.stroke(); ctx.restore(); }
-    if (!s.walked) { ctx.save(); ctx.setLineDash([3 * u, 7 * u]); ctx.strokeStyle = 'rgba(70,40,40,0.45)'; ctx.lineWidth = 2.2 * u; ctx.lineCap = 'round'; ctx.beginPath(); for (let i = 0; i <= 12; i++) { const [x, y] = segPt(s, i / 12, s.spur ? -s.len * 0.12 : s.len * 0.05); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); ctx.restore(); return; }
+    if (!s.walked) return;
     const inking = MU.ink && MU.ink.id === s.id; const k = inking ? clamp(MU.ink.t / 1.4, 0, 1) : SAVE.roadSeen[s.id] ? 1 : 0;
     if (k > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; const bow = s.spur ? -s.len * 0.12 : s.len * 0.05; const n = 16;
       [[16, 0.10], [8, 0.16]].forEach(([w, al]) => { ctx.strokeStyle = 'rgba(255,190,80,' + (al + (inking ? 0.1 : 0)) + ')'; ctx.lineWidth = w * u; ctx.beginPath(); for (let i = 0; i <= n; i++) { const f = i / n * k; const [x, y] = segPt(s, f, bow); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }); ctx.restore(); }
@@ -84,7 +91,7 @@ function muRoads(P) {
     if (inking && head) { star(ctx, head[0], head[1] - 4 * u, 5 * u, '#f5c542', 1); muGlow(head[0], head[1], 16 * u, 'rgba(255,220,120,A)', 0.6); if (Math.random() < 0.25) MU.pops.push({ leaf: (Math.random() * 6) | 0, x: head[0], y: head[1], vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 30, t: 0 }); }
     if (s.boss) [0.45, 0.8].forEach((f, q) => [-1, 1].forEach((sd) => { const [x, y, a] = segPt(s, f, s.len * 0.05); const tx = x - Math.sin(a) * sd * 11 * u, ty = y + Math.cos(a) * sd * 11 * u; muGlow(tx, ty - 14 * u, (14 + Math.sin(t * 13 + q + sd) * 2) * u, 'rgba(255,150,60,A)', 0.5); if (!muSpr('map_torch', tx, ty, 22 * u, { bottom: true })) { ctx.fillStyle = '#e8742a'; ctx.beginPath(); ctx.arc(tx, ty - 14 * u, 3 * u, 0, 7); ctx.fill(); } }));
   });
-  if (MU.ink) { MU.ink.t += MU.dt; if (MU.ink.t <= MU.dt) sfx('hop'); if (Math.floor(MU.ink.t * 7) !== Math.floor((MU.ink.t - MU.dt) * 7) && MU.ink.t < 1.4) sfx('tick'); if (MU.ink.t > 1.6) { SAVE.roadSeen[MU.ink.id] = 1; save(); sfx('chime'); MU.lit = { id: MU.ink.id, t: G.t }; MU.ink = null; } }
+  if (MU.ink) { MU.ink.t += MU.dt; if (MU.ink.t <= MU.dt) sfx('hop'); if (Math.floor(MU.ink.t * 7) !== Math.floor((MU.ink.t - MU.dt) * 7) && MU.ink.t < 1.4) sfx('tick'); if (MU.ink.t > 1.6) { SAVE.roadSeen[MU.ink.id] = 1; save(); sfx('chime'); MU.lit = { id: MU.ink.id, t: G.t }; const sg = P.segs.find((q) => q.id === MU.ink.id); MU.ink = null; if (sg && sg.a.sel && sg.b === P.next && P.walkTo) P.walkTo(sg.b); } }
 }
 // ---------- 8: lanterns along the walked road (golden hour and dusk pages) ----------
 function muLanterns(P) {
@@ -109,14 +116,14 @@ const MU_SCENE_LIST = { river: ['job_hammer', 'troll_nap', 'job_sweep', 'imp_nap
 function muStuff(P) {
   const u = P.u, t = G.t; SAVE.roadLoot = SAVE.roadLoot || {};
   P.segs.forEach((s) => {
-    if (s.spur) return; const [mx, my, a] = segPt(s, 0.5, s.len * 0.05);
+    if (s.spur) return; const [rx, ry, a] = segPt(s, 0.5, s.len * 0.05); const mx = rx - Math.sin(a) * 24 * u, my = ry + Math.cos(a) * 24 * u + 4 * u; // v4.8: off the road, on the verge
     // 3: a pick-up dropped on the road (once the road is yours)
     if (s.j % 4 === 2 && s.walked && !SAVE.roadLoot[s.id]) { const L = MU_LOOT[muHash(s.id) % MU_LOOT.length]; const bob = Math.sin(t * 3 + s.j) * 2 * u; muGlow(mx, my - 6 * u, 13 * u, 'rgba(255,230,140,A)', 0.4 + Math.sin(t * 4) * 0.15);
       if (!muSpr(L[0], mx, my + bob, L[2] * u, { bottom: true, rot: Math.sin(t * 2 + s.j) * 0.08 })) acornIcon(mx, my - 7 * u + bob, 7 * u);
       if ((t * 1.3 + s.j) % 2 < 0.18) star(ctx, mx + 6 * u, my - 14 * u, 3 * u, '#fff3b0', 1);
       if (!G.shop) G.buttons.push({ id: 'loot' + s.id, x: mx - 14 * u, y: my - 22 * u, w: 28 * u, h: 28 * u, fn: () => { SAVE.roadLoot[s.id] = 1; SAVE.acorns = (SAVE.acorns || 0) + L[1]; save(); sfx('coin'); MU.pops.push({ text: '+' + L[1], x: mx, y: my - 18 * u, vx: 0, vy: -30, t: 0 }); for (let i = 0; i < 6; i++) MU.pops.push({ star: 1, x: mx, y: my - 8 * u, vx: Math.cos(i) * 70, vy: -50 - i * 10, t: 0 }); } }); }
     // 4: a little scene beside the road: busy or napping trolls folk until the next bridge falls, then a white flag
-    if (s.j % 3 === 0 && !P.signSegs[s.id] && !s.boss && s.len > 34 * u) { const list = MU_SCENE_LIST[P.key]; const S = MU_SCENES[list[(muHash(s.id) >> 2) % list.length]]; const sx = mx + Math.sin(a) * 26 * u, sy = my - Math.cos(a) * 26 * u - 4 * u; const h = S[3] * 1.3 * u;
+    if (s.j % 3 === 0 && !P.signSegs[s.id] && !s.boss && s.len > 34 * u) { const list = MU_SCENE_LIST[P.key]; const S = MU_SCENES[list[(muHash(s.id) >> 2) % list.length]]; const sx = rx + Math.sin(a) * 44 * u, sy = ry - Math.cos(a) * 44 * u - 4 * u; const h = S[3] * 1.1 * u;
       const running = MU.ink && MU.ink.id === s.id && S[2]; const won = s.b.done;
       if (running) { const k = clamp(MU.ink.t / 1.4, 0, 1); muSpr(S[2] + (Math.floor(t * 10) % 2), sx + k * 40 * u, sy - Math.abs(Math.sin(t * 14)) * 3 * u, h, { bottom: true, a: 1 - k, flip: true }); }
       else if (won) { if (!muSpr(S[1], sx, sy, h, { bottom: true, rot: Math.sin(t * 2.5 + s.j) * 0.05, a: 0.95 })) muSpr(S[0][0], sx, sy, h, { bottom: true, a: 0.5 }); }
@@ -125,7 +132,7 @@ function muStuff(P) {
         if (P.key === 'realm' && S[5]) muSpr('map_campfire', sx - 14 * u, sy, 13 * u, { bottom: true, a: 0.95 }), muGlow(sx - 14 * u, sy - 6 * u, (12 + Math.sin(t * 11) * 2) * u, 'rgba(255,150,60,A)', 0.45); } }
   });
   // 9: a crow sits on the road and flaps off when the heroes come by, then drifts back once they've gone
-  const s = P.segs[P.crowSeg]; if (s && P.lead) { const [cx, cy] = segPt(s, 0.35, s.len * 0.05); const C = MU.crow[P.key] = MU.crow[P.key] || { fly: null, away: 0 }; const d = Math.hypot(P.lead[0] - cx, P.lead[1] - cy);
+  const s = P.segs[P.crowSeg]; if (s && P.lead) { const [cx0, cy0, ca] = segPt(s, 0.35, s.len * 0.05); const cx = cx0 + Math.sin(ca) * 26 * u, cy = cy0 - Math.cos(ca) * 26 * u; const C = MU.crow[P.key] = MU.crow[P.key] || { fly: null, away: 0 }; const d = Math.hypot(P.lead[0] - cx, P.lead[1] - cy);
     if (C.fly == null && d < 60 * u) { C.fly = 0; sfx('birds'); } if (C.fly != null) { C.fly += MU.dt; if (d > 150 * u) C.away += MU.dt; else C.away = 0; if (C.away > 6) { C.fly = null; C.away = 0; } }
     if (C.fly == null) muSpr('map_crow_sit', cx, cy - 2 * u, 15 * u, { bottom: true, flip: Math.sin(t * 0.4) > 0.7 });
     else if (C.fly < 2.5) { const k = C.fly / 2.5; muSpr(Math.floor(t * 8) % 2 ? 'map_crow_fly' : 'map_crow_sit', cx + k * 180 * u, cy - 2 * u - k * 140 * u + Math.sin(k * 9) * 4 * u, 16 * u, { flip: true, a: 1 - k * 0.6 }); } }
@@ -156,12 +163,23 @@ function muBossShield(n, u, t) { // 10: the boss's face on a shield hung beside 
   if (im) { ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * 0.88, 0, 7); ctx.clip(); ctx.fillStyle = '#e9d3a8'; ctx.fill(); const s = r * 2.7 / im.width; ctx.drawImage(im, x - im.width * s / 2, y - r * 1.05, im.width * s, im.height * s); ctx.restore(); }
   if ((t * 0.6) % 3 < 0.4) muGlow(x, y, r * 2, 'rgba(255,80,40,A)', 0.4);
 }
+function muBadge(n, u, next) { // 1: a round number badge on every stop, coloured by state
+  const [x, y] = n.p, r = 11 * u, bx = x - 24 * u, by = y - 20 * u; const fill = !n.open ? '#8d8794' : n.done ? '#f5c542' : next ? '#fff3b0' : '#e8d9bf';
+  ctx.save(); ctx.beginPath(); ctx.arc(bx, by, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = Math.max(1.5, 2.2 * u); ctx.strokeStyle = INK; ctx.stroke();
+  const s = n.num || ''; text(s, bx, by + 0.5 * u, (s.length > 3 ? 7.5 : 9.5) * u, !n.open ? '#e9e4ee' : INK, 'center', '800', r * 1.8); ctx.restore();
+}
+function muNextFlag(P, u, t) { // 4: a PLAY NEXT flag over the next stop (when the party isn't already standing on it)
+  const n = P.next; if (!n || n.sel) return; const [x, y] = n.p; const b = Math.abs(Math.sin(t * 3)) * 4 * u; const fy = y - 92 * u - b;
+  ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5 * u; ctx.beginPath(); ctx.moveTo(x, fy + 26 * u); ctx.lineTo(x, y - 46 * u); ctx.stroke();
+  const w = 74 * u, h = 24 * u; const wv = Math.sin(t * 5) * 2 * u; ctx.beginPath(); ctx.moveTo(x - w / 2, fy); ctx.lineTo(x + w / 2, fy + wv); ctx.lineTo(x + w / 2 - 7 * u, fy + h / 2 + wv); ctx.lineTo(x + w / 2, fy + h + wv); ctx.lineTo(x - w / 2, fy + h); ctx.closePath();
+  ctx.fillStyle = '#c0392b'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.stroke(); ctx.restore(); outlinedText('PLAY NEXT', x - 3 * u, fy + h / 2 + wv / 2, 11 * u, '#fff3b0');
+}
 function muStopsOver(P) {
   const u = P.u, t = G.t;
-  P.nodes.forEach((n) => { const [x, y] = n.p; muBossShield(n, u, t);
+  P.nodes.forEach((n) => { const [x, y] = n.p; muBossShield(n, u, t); muBadge(n, u, n === P.next);
     if (n.done) { const sk = Math.sin(t * 4 + x) * 0.12; ctx.save(); ctx.translate(x + 17 * u, y + 6 * u); ctx.transform(1, sk * 0.3, 0, 1, 0, 0); if (!muSpr('map_pennant', 0, 0, 22 * u, { bottom: true })) { ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(0, -20 * u); ctx.lineTo(12 * u, -16 * u); ctx.lineTo(0, -12 * u); ctx.fill(); ctx.fillRect(-1, -20 * u, 2, 20 * u); } ctx.restore(); }
     if (!n.open) { const sw = Math.sin(t * 2 + x) * 0.1; if (!muSpr('map_lock', x, y + 2 * u, 25 * u, { rot: sw })) outlinedText('?', x, y, 18 * u, '#fff8ec'); }
-    if (n === P.next && !n.sel) { const b = Math.abs(Math.sin(t * 4)) * 8 * u; if (!muSpr('map_arrow', x, y - 50 * u - b, 22 * u, {})) { ctx.fillStyle = '#f5c542'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 8 * u, y - 62 * u - b); ctx.lineTo(x + 8 * u, y - 62 * u - b); ctx.lineTo(x, y - 48 * u - b); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+    if (n === P.next && !n.sel) { const b = Math.abs(Math.sin(t * 4)) * 6 * u; if (!muSpr('map_arrow', x, y - 50 * u - b, 20 * u, {})) { ctx.fillStyle = '#f5c542'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 8 * u, y - 62 * u - b); ctx.lineTo(x + 8 * u, y - 62 * u - b); ctx.lineTo(x, y - 48 * u - b); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
   });
 }
 // ---------- 6: the party walks the road, waves, and Bristle naps if you leave him ----------
