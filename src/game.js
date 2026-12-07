@@ -1,6 +1,6 @@
 // TOLL BREAKERS - the game: scenes, camera, input (touch, mouse, keyboard, pad, Xbox Edge), drawing, effects, saves.
 'use strict';
-const VERSION = 'v4.8';
+const VERSION = 'v4.9';
 const cv = document.getElementById('game'); const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const IS_XBOX = /Xbox/i.test(navigator.userAgent);
@@ -408,9 +408,10 @@ function toMap() { if (G.li >= Q0 && G.scene !== 'title') { toQuick(G.li); retur
 function startGauntlet() { const pool = heroPool(); G.run = { k: 0, score: 0, seed: (Date.now() % 100000) + 7, heroes: [], boons: [], node: 'fort' }; for (let n = 0; n < 5; n++) G.run.heroes.push(pool[n % pool.length]); G.gauntletLevel = makeGauntletLevel(); startLevel(GAUNTLET, G.run.heroes.slice()); }
 function mapPress(btn) {
   if (G.shop) { if (btn === 'b' || btn === 'x') { if (G.shopTab) { G.shopTab = null; G.menu = shopMenu(); G.sel = 0; } else { G.shop = false; G.menu = null; } sfx('back'); return; } return menuPress(btn); }
+  if (mgTourPress(btn)) return; // v4.9: the first-visit tour takes the keys while it runs
   if (G.walk) return; // the heroes are still walking to the next bridge
   if (btn === 'left' || btn === 'up') { if (G.mapSel > 0) { mapWalk(G.mapSel - 1); sfx('tick'); } }
-  else if (btn === 'right' || btn === 'down') { if (G.mapSel < LEVELS.length - 1 && unlocked(G.mapSel + 1)) { mapWalk(G.mapSel + 1); sfx('tick'); } else if (G.mapSel < LEVELS.length - 1 && gateFor(G.mapSel + 1) && (SAVE.stars[G.mapSel] || 0) > 0) { sfx('back'); G.gateMsg = 2.5; } else if (G.mapSel === LEVELS.length - 1 && wendReached()) { sfx('chime'); toWend(); } }
+  else if (btn === 'right' || btn === 'down') { if (G.mapSel < LEVELS.length - 1 && unlocked(G.mapSel + 1)) { mapWalk(G.mapSel + 1); sfx('tick'); } else if (G.mapSel < LEVELS.length - 1 && gateFor(G.mapSel + 1) && (SAVE.stars[G.mapSel] || 0) > 0) { sfx('back'); G.gateMsg = 2.5; } else if (G.mapSel === LEVELS.length - 1 && wendReached()) { sfx('chime'); toWend(); } else if (G.mapSel === LEVELS.length - 1) mgLocked(W0); else if (G.mapSel < LEVELS.length - 1) mgLocked(G.mapSel + 1); }
   else if (btn === 'a') { if (unlocked(G.mapSel)) { sfx('chime'); startLevel(G.mapSel); } }
   else if (btn === 'x') { G.shop = true; G.shopTab = null; G.shopMsg = ''; G.menu = shopMenu(); G.sel = 0; sfx('tick'); }
   else if (btn === 'y') { sfx('chime'); G.dailyLevel = makeDailyLevel(); startLevel(DAILY); }
@@ -431,6 +432,7 @@ cv.addEventListener('pointerdown', (e) => {
   audioInit(); if (!MUS.cur && AU.ready) musicPlay(G.S ? (G.S.level.boss ? 'boss' : 'area' + (G.S.level.music != null ? G.S.level.music : G.S.level.area)) : G.scene === 'map' || G.scene === 'wend' ? 'map' : 'title');
   const x = e.clientX, y = e.clientY; const b = hitButton(x, y);
   if (b) { G.pressed = b; b.fn(); return; }
+  if ((G.scene === 'map' || G.scene === 'wend') && mgDragStart(x, y, e.pointerId)) return;
   if (G.scene === 'title') { if (!G.menu) press('a'); return; }
   if (G.scene === 'intro') { press('a'); return; }
   if (G.scene === 'book' && G.bookZoom != null) { G.bookZoom = null; sfx('back'); return; }
@@ -440,6 +442,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (canAim()) { PTR.down = true; PTR.id = e.pointerId; cv.setPointerCapture(e.pointerId); G.aim.drag = true; const w = S2W(x, y); G.aim.sx = w[0]; G.aim.sy = w[1]; G.aim.pull = { x: 0, y: 0 }; }
 });
 cv.addEventListener('pointermove', (e) => {
+  if (mgDragMove(e)) return;
   if (e.pointerType === 'mouse' && G.scene === 'play' && !PTR.down) G.hoverHero = heroAtScreen(e.clientX, e.clientY);
   if (!PTR.down || e.pointerId !== PTR.id || !G.aim.drag) return;
   const w = S2W(e.clientX, e.clientY); let px = (w[0] - G.aim.sx) * 1.15, py = (w[1] - G.aim.sy) * 1.15; const l = Math.hypot(px, py), m = SIM.SLING.maxPull;
@@ -448,7 +451,7 @@ cv.addEventListener('pointermove', (e) => {
   if (prev && Math.abs(Math.hypot(px, py) - Math.hypot(prev.x, prev.y)) > 0.2) sfx('stretch');
   if (l > 0.1) { G.aim.ang = Math.atan2(-py, -px) * 180 / Math.PI; G.aim.pow = Math.min(1, l / m); }
 });
-function ptrUp(e) { if (!PTR.down || e.pointerId !== PTR.id) return; PTR.down = false; if (G.aim.drag) { G.aim.drag = false; if (G.aim.pull && Math.hypot(G.aim.pull.x, G.aim.pull.y) > 0.45) fire(); else G.aim.pull = null; } G.pressed = null; }
+function ptrUp(e) { mgDragEnd(e); if (!PTR.down || e.pointerId !== PTR.id) return; PTR.down = false; if (G.aim.drag) { G.aim.drag = false; if (G.aim.pull && Math.hypot(G.aim.pull.x, G.aim.pull.y) > 0.45) fire(); else G.aim.pull = null; } G.pressed = null; }
 cv.addEventListener('pointerup', ptrUp); cv.addEventListener('pointercancel', ptrUp);
 window.addEventListener('pointerup', () => { G.pressed = null; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -921,18 +924,20 @@ function mapPoint(pts, f) { const i = Math.floor(f), k = f - i; const a = pts[cl
 function drawMap() {
   const u = Math.max(0.7, Math.min(1.25, Math.min(W, H) / 700));
   if (SPR.map) { const im = SPR.map; const kc = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * kc) / 2, (H - im.height * kc) / 2, im.width * kc, im.height * kc); ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.fillRect(0, 0, W, H); // whole map always in view, the same map dimmed behind it
-    const k = Math.min(W / im.width, H / im.height) * 1.0; const w = im.width * k, h = im.height * k; G.mapRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; ctx.drawImage(im, G.mapRect.x, G.mapRect.y, w, h); }
+    const k = Math.min(W / im.width, H / im.height) * 1.0; const w = im.width * k, h = im.height * k; G.mapRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
   else { G.mapRect = null; ctx.fillStyle = '#efdcb6'; ctx.fillRect(0, 0, W, H); const R = rng(5); paintDabs(ctx, R, 0, 0, W, H, '#d9bf8f', 300, 60); paintDabs(ctx, R, 0, 0, W, H, '#fff3da', 200, 50); }
   const pts = mapNodes(); const RA = AREAS.slice(0, 4); const n = RA.length; const tM = G.t;
-  if (G.mapRect && SPR.map) { if (!G.mapChecked) { G.mapChecked = true; mapUnlockCheck(); if (G.selT == null) { G.selT = G.t; G.selFor = G.mapSel; } } mapWater(tM); mapLandmarks(tM); mapWeather(tM); }
   const f = G.walk ? lerp(G.walk.from, G.walk.to, ease(Math.min(1, G.walk.t))) : G.mapSel; const lead = mapPoint(pts, clamp(f, 0, pts.length - 1));
-  const P = muRiverPage(pts, u); P.lead = [lead[0], lead[1] - 30 * u]; muSky(P); muLight(P); muRoads(P); muLanterns(P); muStuff(P); // v4.7 map life (mapui.js)
+  const P = muRiverPage(pts, u); P.lead = [lead[0], lead[1] - 30 * u];
+  mgCamBegin(P); if (G.mapRect && SPR.map) ctx.drawImage(SPR.map, G.mapRect.x, G.mapRect.y, G.mapRect.w, G.mapRect.h); // v4.9: phones zoom in on the party (mapguide.js)
+  if (G.mapRect && SPR.map) { if (!G.mapChecked) { G.mapChecked = true; mapUnlockCheck(); if (G.selT == null) { G.selT = G.t; G.selFor = G.mapSel; } } mapWater(tM); mapLandmarks(tM); mapWeather(tM); }
+  muSky(P); muLight(P); muRoads(P); muLanterns(P); muStuff(P); // v4.7 map life (mapui.js)
   if (!SPR.map) {
     RA.forEach((A, i) => { ctx.fillStyle = A.hill; ctx.globalAlpha = 0.14; ctx.fillRect(W * (0.02 + i * 0.24), H * 0.18, W * 0.235, H * 0.74); ctx.globalAlpha = 1; });
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(0, pts[0][1] + 40 * u); pts.forEach((p) => ctx.lineTo(p[0], p[1] + 40 * u)); ctx.lineTo(W, pts[pts.length - 1][1] + 40 * u);
     ctx.strokeStyle = INK; ctx.lineWidth = 26 * u; ctx.stroke(); ctx.strokeStyle = '#8fa6c8'; ctx.lineWidth = 20 * u; ctx.stroke();
   }
-  muSigns(P); muStopsUnder(P); // area signposts with stars got, glowing stops, the beacon on the next bridge
+  muSigns(P); mgGates(P); mgExitSign(P); muStopsUnder(P); // area signposts with stars got, glowing stops, the beacon on the next bridge
   // the road between bridges
   if (!SPR.map) { ctx.setLineDash([8 * u, 10 * u]); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = 'rgba(90,49,40,0.85)'; ctx.lineWidth = 4 * u; ctx.lineCap = 'round'; ctx.stroke(); ctx.setLineDash([]); }
   pts.forEach((p, i) => {
@@ -947,7 +952,7 @@ function drawMap() {
     const st = SAVE.stars[i] || 0; for (let s2 = 0; s2 < 3; s2++) star(ctx, p[0] + (s2 - 1) * 16 * u, p[1] + r + 12 * u, 7 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
     if (SAVE.par[i] && SPR.medal_3) { const im = SPR.medal_3, mh = 16 * u; ctx.drawImage(im, p[0] + 26 * u, p[1] + r + 4 * u, mh * im.width / im.height, mh); }
     drawRetaken(p, i, u, r);
-    if (!G.shop) G.buttons.push({ id: 'node' + i, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (!open && gateFor(i) && (SAVE.stars[i - 1] || 0) > 0) { G.gateMsg = 2.5; sfx('back'); return; } if (!open || G.walk) return; if (G.mapSel === i) mapPress('a'); else { mapWalk(i); sfx('tick'); } } });
+    if (!G.shop) G.buttons.push({ id: 'node' + i, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (!open && gateFor(i) && (SAVE.stars[i - 1] || 0) > 0) { G.gateMsg = 2.5; sfx('back'); return; } if (!open) { mgLocked(i); return; } if (G.walk) return; if (G.mapSel === i) mapPress('a'); else { mapWalk(i); sfx('tick'); } } });
   });
   // star gates on the road into each new area
   Object.keys(GATES).forEach((gi) => { gi = +gi; const need = gateFor(gi); const a = pts[gi - 1], b = pts[gi]; if (!a || !b) return; const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; const im = SPR.gate_star; if (!im) return;
@@ -964,8 +969,9 @@ function drawMap() {
       const a = G.t * 1.4; ctx.save(); ctx.translate(lead[0] + Math.cos(a) * 46 * u, lead[1] - 78 * u + Math.sin(a) * 12 * u); if (-Math.sin(a) < 0) ctx.scale(-1, 1); drawHero(ctx, ty, 12 * u, G.t, { fly: true }); ctx.restore(); return; }
     const q = mapPoint(pts, clamp(f - dir * j * 0.16, 0, pts.length - 1)); const hop = cheer && !G.walk ? Math.abs(Math.sin((G.t - G.arriveT) * 9 + j)) * 8 * u : 0; muHero(ty, q[0] - dir * j * 4 * u, q[1] - 30 * u - hop, (j ? 13 : 16) * u, !!G.walk, j === 0, j, dir < 0, cheer && j % 2 === 0); });
   muArrive(P, !!G.walk); muPops(u);
-  if (G.mapRect && SPR.map) { mapGeese(tM); mapFrame(tM); mapUnlockDraw(u, pts); mapStarsDraw(u); mapPreview(u, pts); }
-  muNextFlag(P, u, G.t); // on top of the preview card: the next bridge must always be findable
+  if (G.mapRect && SPR.map) { mapGeese(tM); mapFrame(tM); mapUnlockDraw(u, pts); mapStarsDraw(u); }
+  mgCamEnd(); if (G.mapRect && SPR.map) mapPreview(u, MG.T ? pts.map(mgPt) : pts); // the card is drawn at screen size beside the (zoomed) stop
+  mgWith(() => muNextFlag(P, u, G.t)); // on top of the preview card: the next bridge must always be findable
   // top bar: title, acorns, back
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: '#6b3f2a' }); text('THE RIVER WEND', W / 2, 16 + 27 * u, 24 * u);
   acornIcon(12 + 56 * u + 26 * u, 12 + 28 * u, 15 * u); outlinedText(String(SAVE.acorns || 0), 12 + 56 * u + 46 * u, 13 + 28 * u, 18 * u, '#fff8ec', 'left');
@@ -984,8 +990,8 @@ function drawMap() {
   arcadeButton('cottage', lx, by, bs, 'green', imgIcon('ic_cottage'), () => mapPress('start')); mapButtonLife(u, G.t, bs, lx, by); outlinedText('COTTAGE', lx + bs / 2, by + bs + 8 * u, 12 * u, '#fff8ec');
   outlinedText(totalStars() + ' / ' + LEVELS.length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
   drawWendSign(u); drawQuickSign(u);
-  drawRetakeMsg(u);
-  if (G.shop) drawShop(u);
+  drawRetakeMsg(u); mgProgress(P, u, 1); mgAreaBanner(P, u); mgToast(u);
+  if (G.shop) drawShop(u); else { mgTourCheck(P); mgTourDraw(P, u); }
 }
 function drawShop(u) {
   ctx.fillStyle = 'rgba(40,16,40,0.6)'; ctx.fillRect(0, 0, W, H); G.buttons = [];

@@ -85,15 +85,18 @@ function drawBoonRow(u) {
 }
 
 // ---------- foes fight back: one goblin lobs rocks at the heroes waiting on the bank ----------
+// v4.9 (Philip 7 Dec): foes don't attack until the second world. River map bridges never get a rock lobber;
+// the Gauntlet, Weekly and Quick Play only get one once the river is beaten (the Wend is reached).
+const foesFight = (i) => (i >= W0 && i < Q0) || ((special(i) || isQuick(i)) && wendReached());
 function setupFoes(S, i) {
-  if (G.plain) return; const lv = S.level; const deep = lv.area >= 1 || special(i);
+  if (G.plain) return; const lv = S.level; const fight = foesFight(i); const deep = lv.area >= 1 || special(i);
   const live = S.foes.map((b) => b.getUserData());
-  if (deep && live.length >= 3) { const small = S.foes.filter((b) => { const u = b.getUserData(); return u.t === 'goblin' || u.t === 'imp'; }).sort((a, b) => a.getPosition().x - b.getPosition().x); if (small[0]) small[0].getUserData().lobber = true; }
+  if (fight && deep && live.length >= 3) { const small = S.foes.filter((b) => { const u = b.getUserData(); return u.t === 'goblin' || u.t === 'imp'; }).sort((a, b) => a.getPosition().x - b.getPosition().x); if (small[0]) small[0].getUserData().lobber = true; }
   const big = S.foes.filter((b) => { const u = b.getUserData(); return (u.t === 'mossback' || u.t === 'troll') && !u.lobber; }).sort((a, b) => b.getUserData().max - a.getUserData().max);
   const elite = i === GAUNTLET && G.run && G.run.node === 'elite';
   if ((deep || elite) && big[0]) big[0].getUserData().satchel = true; else if (elite) { const any = S.foes.filter((b) => !b.getUserData().lobber && b.getUserData().t !== 'tollmaw'); if (any[0]) any[0].getUserData().satchel = true; }
   S.foes.forEach((b) => { const u = b.getUserData(); if (u.t === 'archer') u.lobber = true; }); // map 3: every Goblin Archer shoots at the heroes in the queue
-  G.lob = { n: 0, throws: 0, told: false }; G.rock = null;
+  G.lob = fight ? { n: 0, throws: 0, told: false } : null; G.rock = null;
 }
 const lobber = () => G.S && G.S.foes.find((b) => { const u = b.getUserData(); return (u.lobber || u.t === 'archer') && !u.dead; });
 function lobberTurn() { // called each time a shot ends and the next hero hops up

@@ -31,8 +31,8 @@ function wendNext(i) { const k = i - W0; if (k >= 200) return quickNext(i); if (
 function toWend(sel) { G.scene = 'wend'; G.wendSel = sel != null ? sel : (G.wendSel != null ? G.wendSel : W0); G.S = null; G.result = null; G.wendWalk = null; G.menu = null; musicPlay('map'); }
 function wendStars() { let n = 0; Object.keys(wendPage().pts).forEach((k) => { n += SAVE.stars[W0 + +k] || 0; }); return n; }
 function wendPress(btn) {
-  if (G.wendWalk) return; const PG = wendPage(), RT = PG.route; const j = RT.indexOf(G.wendSel - W0);
-  const step = (d) => { if (PG === PAGES[0] && d > 0 && j === RT.length - 1 && realmReached()) { sfx('chime'); toWend(W0 + 100); return; } if (PG === PAGES[1] && d < 0 && j === 0) { sfx('tick'); toWend(W0 + 15); return; } for (let q = j + d; q >= 0 && q < RT.length; q += d) { const i = W0 + RT[q]; if (wendOpen(i)) { G.wendWalk = { from: G.wendSel, to: i, t: 0 }; G.wendSel = i; sfx('tick'); return; } if (!WEND_SECRET[WEND_ROUTE[q]] && !WEND_BONUS[WEND_ROUTE[q]]) return; } };
+  if (mgTourPress(btn)) return; if (G.wendWalk) return; const PG = wendPage(), RT = PG.route; const j = RT.indexOf(G.wendSel - W0);
+  const step = (d) => { if (PG === PAGES[0] && d > 0 && j === RT.length - 1 && realmReached()) { sfx('chime'); toWend(W0 + 100); return; } if (PG === PAGES[1] && d < 0 && j === 0) { sfx('tick'); toWend(W0 + 15); return; } for (let q = j + d; q >= 0 && q < RT.length; q += d) { const i = W0 + RT[q]; if (wendOpen(i)) { G.wendWalk = { from: G.wendSel, to: i, t: 0 }; G.wendSel = i; sfx('tick'); return; } if (!WEND_SECRET[RT[q]] && !WEND_BONUS[RT[q]]) { mgLocked(i); return; } } if (PG === PAGES[0] && d > 0 && j === RT.length - 1) mgLocked(W0 + 100); };
   if (btn === 'left' || btn === 'up') step(-1); else if (btn === 'right' || btn === 'down') step(1);
   else if (btn === 'a') { if (wendOpen(G.wendSel)) { sfx('chime'); startLevel(G.wendSel); } else sfx('back'); }
   else if (btn === 'b') { sfx('back'); if (PG === PAGES[1]) { toWend(W0 + 15); return; } G.scene = 'map'; G.mapSel = LEVELS.length - 1; G.walk = null; }
@@ -41,11 +41,12 @@ function wendPt(k) { const R = G.wendRect, p = wendPage().pts[k]; return [R.x + 
 function drawWend() {
   const PG = wendPage(); const u = Math.max(0.7, Math.min(1.25, Math.min(W, H) / 700)); const im = SPR[PG.img];
   if (im) { const kc = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * kc) / 2, (H - im.height * kc) / 2, im.width * kc, im.height * kc); ctx.fillStyle = 'rgba(40,16,40,0.55)'; ctx.fillRect(0, 0, W, H);
-    const k = Math.min(W / im.width, H / im.height); const w = im.width * k, h = im.height * k; G.wendRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; ctx.drawImage(im, G.wendRect.x, G.wendRect.y, w, h); }
+    const k = Math.min(W / im.width, H / im.height); const w = im.width * k, h = im.height * k; G.wendRect = { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
   else { G.wendRect = { x: 0, y: 0, w: W, h: H }; ctx.fillStyle = '#dfe8f2'; ctx.fillRect(0, 0, W, H); }
   if (G.wendWalk) { G.wendWalk.t += 1 / 60 / 0.55; if (G.wendWalk.t >= 1) G.wendWalk = null; }
   const at = G.wendWalk ? (() => { const a = wendPt(G.wendWalk.from - W0), b = wendPt(G.wendWalk.to - W0), e = ease(Math.min(1, G.wendWalk.t)); return [lerp(a[0], b[0], e), lerp(a[1], b[1], e)]; })() : wendPt(G.wendSel - W0);
-  const P = muWendPage(PG, u); P.lead = [at[0], at[1] - 34 * u]; muSky(P); muLight(P); muRoads(P); muLanterns(P); muStuff(P); muSigns(P); muStopsUnder(P); // v4.7 map life (mapui.js)
+  const P = muWendPage(PG, u); P.lead = [at[0], at[1] - 34 * u]; mgCamBegin(P); if (im) ctx.drawImage(im, G.wendRect.x, G.wendRect.y, G.wendRect.w, G.wendRect.h);
+  muSky(P); muLight(P); muRoads(P); muLanterns(P); muStuff(P); muSigns(P); mgGates(P); mgExitSign(P); muStopsUnder(P); // v4.7 map life (mapui.js), v4.9 gates + exit sign (mapguide.js)
   Object.keys(PG.pts).forEach((ks) => { const k = +ks, i = W0 + k, p = wendPt(k), lv = LEVELS.wend[k]; const open = wendOpen(i), sel = i === G.wendSel, sec = WEND_SECRET[k] != null, bon = WEND_BONUS[k] != null;
     if (sec && !open) return; // secret bridges only show once found
     const r = (sel ? 26 : 20) * u;
@@ -57,13 +58,13 @@ function drawWend() {
     if (bon && SPR.chest) { const c = SPR.chest, cw = r * 1.2; ctx.drawImage(c, p[0] + r * 0.7, p[1] - r * 0.2, cw, cw * c.height / c.width); }
     if (!open && !SPR.map_lock) outlinedText('?', p[0], p[1], 18 * u, '#fff8ec');
     const st = SAVE.stars[i] || 0; if (lv) for (let s2 = 0; s2 < 3; s2++) star(ctx, p[0] + (s2 - 1) * 14 * u, p[1] + r + 10 * u, 6 * u, s2 < st ? '#f5c542' : '#d8c8b0', 1.5);
-    G.buttons.push({ id: 'wnode' + k, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (G.wendWalk) return; if (!open) { sfx('back'); return; } if (G.wendSel === i) wendPress('a'); else { G.wendWalk = { from: G.wendSel, to: i, t: 0 }; G.wendSel = i; sfx('tick'); } } });
+    G.buttons.push({ id: 'wnode' + k, x: p[0] - r, y: p[1] - r, w: r * 2, h: r * 2, fn: () => { if (G.wendWalk) return; if (!open) { mgLocked(i); return; } if (G.wendSel === i) wendPress('a'); else { G.wendWalk = { from: G.wendSel, to: i, t: 0 }; G.wendSel = i; sfx('tick'); } } });
   });
   // the team: the lead hero hops along to the chosen spot, two friends behind
   muStopsOver(P);
   const wdir = G.wendWalk && G.wendWalk.to < G.wendWalk.from ? -1 : 1;
   ['burrow', 'bristle', 'shellby'].forEach((ty, j) => muHero(ty, at[0] - (j - 1) * 24 * u * wdir, at[1] - 34 * u - (j === 1 ? 6 * u : 0), (j === 1 ? 15 : 13) * u, !!G.wendWalk, j === 1, j, wdir < 0, false));
-  muArrive(P, !!G.wendWalk); muPops(u); muNextFlag(P, u, G.t);
+  muArrive(P, !!G.wendWalk); muPops(u); muNextFlag(P, u, G.t); mgCamEnd();
   // top bar and the plaque for the chosen bridge
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: PG.wood }); text(PG.title, W / 2, 16 + 27 * u, 24 * u);
   outlinedText(wendStars() + ' / ' + Object.keys(PG.pts).length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);
@@ -73,13 +74,11 @@ function drawWend() {
   else text('THIS PART OF THE MAP IS STILL BEING PAINTED. COMING SOON', W / 2, H - 52 * u, 13 * u, INK, 'center', '800', 490 * u);
   text(IS_TOUCH ? 'TAP A BRIDGE, TAP AGAIN TO PLAY' : PAD.used ? (PG === PAGES[1] ? 'A: PLAY  B: BACK TO BEYOND THE WEND' : 'A: PLAY  B: BACK TO THE RIVER WEND') : (PG === PAGES[1] ? 'SPACE: PLAY  ESC: BACK TO BEYOND THE WEND' : 'SPACE: PLAY  ESC: BACK TO THE RIVER WEND'), W / 2, H - 25 * u, 11 * u, '#5a3150', 'center', '800', 490 * u);
   arcadeButton('wendback', 12, 12, Math.round(56 * u), 'dark', (k) => { ctx.beginPath(); ctx.moveTo(k * 0.7, -k); ctx.lineTo(-k * 0.6, 0); ctx.lineTo(k * 0.7, k); ctx.stroke(); }, () => wendPress('b'));
-  if (PG === PAGES[0] && realmReached()) { const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6; // the road on to map 3
-    arcadeButton('torealm', x, y, bs, 'green', (k) => { ctx.beginPath(); ctx.moveTo(-k * 0.6, -k); ctx.lineTo(k * 0.7, 0); ctx.lineTo(-k * 0.6, k); ctx.stroke(); }, () => { sfx('chime'); toWend(W0 + 100); });
-    outlinedText('THE TOLL KING\'S REALM', x - 8 * u, y + bs / 2, 13 * u, '#fff8ec', 'right'); }
+  if (PG === PAGES[0]) { const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6; // the road on to map 3 (v4.9: shown locked until Grumbold is beaten)
+    mgExitButton('torealm', x, y, bs, u, { name: 'THE TOLL KING\'S REALM', open: realmReached(), lockI: W0 + 100, go: () => toWend(W0 + 100) }); }
+  mgProgress(P, u, PG === PAGES[1] ? 3 : 2); mgAreaBanner(P, u); mgToast(u); mgTourCheck(P); mgTourDraw(P, u);
 }
 // on the river map: the way on to Beyond the Wend, past the last bridge
-function drawWendSign(u) {
-  if (!wendReached() && !params.has('all')) return; const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6;
-  arcadeButton('towend', x, y, bs, 'green', (k) => { ctx.beginPath(); ctx.moveTo(-k * 0.6, -k); ctx.lineTo(k * 0.7, 0); ctx.lineTo(-k * 0.6, k); ctx.stroke(); }, () => { sfx('chime'); toWend(); });
-  outlinedText('BEYOND THE WEND', x - 8 * u, y + bs / 2, 13 * u, '#fff8ec', 'right');
+function drawWendSign(u) { // v4.9: always shown; locked, it says what opens it (mapguide.js)
+  const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6; mgExitButton('towend', x, y, bs, u, { name: 'BEYOND THE WEND', open: wendReached(), lockI: W0, go: () => toWend() });
 }
