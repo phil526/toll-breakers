@@ -63,7 +63,7 @@ function drawWend() {
   muStopsOver(P);
   const wdir = G.wendWalk && G.wendWalk.to < G.wendWalk.from ? -1 : 1;
   ['burrow', 'bristle', 'shellby'].forEach((ty, j) => muHero(ty, at[0] - (j - 1) * 24 * u * wdir, at[1] - 34 * u - (j === 1 ? 6 * u : 0), (j === 1 ? 15 : 13) * u, !!G.wendWalk, j === 1, j, wdir < 0, false));
-  muArrive(P, !!G.wendWalk); muPops(u);
+  muArrive(P, !!G.wendWalk); muPops(u); muNextFlag(P, u, G.t);
   // top bar and the plaque for the chosen bridge
   plaque(W / 2 - 250 * u, 16, 500 * u, 52 * u, { wood: PG.wood }); text(PG.title, W / 2, 16 + 27 * u, 24 * u);
   outlinedText(wendStars() + ' / ' + Object.keys(PG.pts).length * 3, W - 64 * u, 40 * u, 17 * u, '#fff8ec', 'right'); star(ctx, W - 40 * u, 39 * u, 12 * u, '#f5c542', 2);

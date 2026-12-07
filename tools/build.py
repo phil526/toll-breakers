@@ -14,7 +14,7 @@ for f in sorted(glob.glob(os.path.join(R, 'assets', '**', '*.*'), recursive=True
     mime = 'image/jpeg' if ext in ('jpg', 'jpeg') else 'image/' + ext
     sprites[name] = 'data:%s;base64,%s' % (mime, base64.b64encode(open(f, 'rb').read()).decode())
 sfx = {os.path.splitext(os.path.basename(f))[0]: 'data:audio/mpeg;base64,' + base64.b64encode(open(f, 'rb').read()).decode() for f in sorted(glob.glob(os.path.join(R, 'assets', 'audio', 'sfx', '*.mp3')))}
-code = '\n'.join(src('src/' + n) for n in ['sim.js', 'levels.js', 'audio.js', 'art.js', 'loop.js', 'hud4.js', 'alive.js', 'foes4.js', 'tricks.js', 'wend.js', 'quick.js', 'game.js', 'maplife.js', 'mapui.js'])
+code = '\n'.join(src('src/' + n) for n in ['sim.js', 'levels.js', 'audio.js', 'art.js', 'loop.js', 'hud4.js', 'alive.js', 'foes4.js', 'charlife.js', 'tricks.js', 'wend.js', 'quick.js', 'game.js', 'maplife.js', 'mapui.js'])
 code = code.replace("if (typeof module !== 'undefined') module.exports", "if (false) module.exports")
 html = html.replace('/*SPRITES*/', 'window.TB_SPRITES=' + json.dumps(sprites) + ';window.TB_SFX=' + json.dumps(sfx) + ';')
 html = html.replace('/*PLANCK*/', src('node_modules/planck/dist/planck.min.js').replace('</script', '<\\/script'))

@@ -37,11 +37,12 @@ const HAT_DX = { bristle: 0.1, cobble: 0, puff: 0, wick: -0.05, thistle: 0, burr
 const FLY_PX = { bristle: 128, cobble: 132, puff: 118, wick: 78, thistle: 112 }; // size of the body (px) on the flying sheet
 function drawHero(c, type, r, t, opts) {
   opts = opts || {}; const lw = Math.max(1.2, r * 0.11);
+  const hatDraw = (hs, x, y, w, h) => { if (opts.hatRot) { c.save(); c.translate(x + w / 2, y + h * 0.9); c.rotate(opts.hatRot); c.drawImage(hs, -w / 2, -h * 0.9, w, h); c.restore(); } else c.drawImage(hs, x, y, w, h); }; // v4.8: hats sit on a spring
   const hatOf = () => { const hat = opts.hat !== undefined ? opts.hat : (typeof HAT_ON !== 'undefined' ? HAT_ON : null); return hat && SPR['hat_' + hat]; };
   // sitting in the sling pouch: painted pull-back poses (ready / bracing / full pull), pouch included; (0,0) = the pouch
   if (opts.pull != null && SPR['hero_' + type + '_pull_0']) { const ref = SPR['hero_' + type + '_pull_0'], sp = SPR['hero_' + type + '_pull_' + opts.pull] || SPR['hero_' + type + '_pull_' + parseInt(opts.pull)] || ref; const pn = parseInt(opts.pull);
     const k = 3.3 * r / ref.width, w = sp.width * k, h = sp.height * k; c.drawImage(sp, -w * 0.5, -h * 0.66, w, h);
-    const hs = hatOf(); if (hs) { const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; c.drawImage(hs, (0.12 + (HAT_DX[type] || 0) * 0.5) * r - hw2 / 2, -h * 0.66 + h * 0.06 * (1 + pn) - hh2 * 0.72, hw2, hh2); }
+    const hs = hatOf(); if (hs) { const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; hatDraw(hs, (0.12 + (HAT_DX[type] || 0) * 0.5) * r - hw2 / 2, -h * 0.66 + h * 0.06 * (1 + pn) - hh2 * 0.72, hw2, hh2); }
     return; }
   // in flight: painted 4-frame cycle, and a stretched launch frame for the first instant
   const cyc = SPR['hero_' + type + '_flyc_0'];
@@ -49,7 +50,7 @@ function drawHero(c, type, r, t, opts) {
     const sp = opts.blur ? SPR['hero_' + type + '_blur'] : (SPR['hero_' + type + '_flyc_' + (Math.floor(t * (type === 'thistle' ? 10 : 12)) % 4)] || cyc);
     const k = 2.5 * r / (FLY_PX[type] || 135), w = sp.width * k, h = sp.height * k; // one scale for the whole sheet, so every frame matches
     const ox = opts.blur ? -(w - h * 0.5) : type === 'wick' ? -(w - h * 0.33) : -w / 2; c.drawImage(sp, ox, -h / 2, w, h);
-    const hs = hatOf(); if (hs && !opts.blur) { const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; c.drawImage(hs, (HAT_DX[type] || 0) * r - hw2 / 2, -r * 1.05 - hh2 * 0.6, hw2, hh2); }
+    const hs = hatOf(); if (hs && !opts.blur) { const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; hatDraw(hs, (HAT_DX[type] || 0) * r - hw2 / 2, -r * 1.05 - hh2 * 0.6, hw2, hh2); }
     return; }
   // painted frames: idle bounce on the bank, flap cycle in flight (Thistle), a curled-up ball once it has hit something
   const fr = (name, n, fps) => SPR['hero_' + type + '_' + name + '_' + (Math.floor(t * fps) % n)];
@@ -66,7 +67,7 @@ function drawHero(c, type, r, t, opts) {
   if (sp) { const ref = (sp !== base && !(opts.fly && type === 'wick') && SPR['hero_' + type + '_idle_0']) || base; const big = Math.max(ref.width, ref.height); const k = (opts.fly ? (type === 'wick' ? 3.6 : 2.45) : 2.6) * r / (type === 'wick' && opts.fly ? base.width : big); const w = sp.width * k, h = sp.height * k;
     if (opts.fly && type === 'wick') c.drawImage(sp, -w * 0.78, -h / 2, w, h); else c.drawImage(sp, -w / 2, opts.fly ? -h / 2 : r - h, w, h);
     const hat = opts.hat !== undefined ? opts.hat : (typeof HAT_ON !== 'undefined' ? HAT_ON : null); const hs = hat && SPR['hat_' + hat];
-    if (hs && !(opts.fly && opts.mood === 'dizzy')) { const top = opts.fly ? (type === 'wick' ? -h * 0.42 : -h / 2) : r - h; const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; const hx = (HAT_DX[type] || 0) * r; c.drawImage(hs, hx - hw2 / 2, top + h * (HAT_DY[type] || 0.12) - hh2 * 0.72, hw2, hh2); }
+    if (hs && !(opts.fly && opts.mood === 'dizzy')) { const top = opts.fly ? (type === 'wick' ? -h * 0.42 : -h / 2) : r - h; const hw2 = r * (type === 'cobble' ? 1.25 : 1.45), hh2 = hw2 * hs.height / hs.width; const hx = (HAT_DX[type] || 0) * r; hatDraw(hs, hx - hw2 / 2, top + h * (HAT_DY[type] || 0.12) - hh2 * 0.72, hw2, hh2); }
     return; }
   const col = HERO_COL[type];
   if (type === 'bristle') {
