@@ -38,6 +38,6 @@ function drawQuick() {
   arcadeButton('quickback', 12, 12, Math.round(50 * u), 'dark', (k) => { ctx.beginPath(); ctx.moveTo(k * 0.7, -k); ctx.lineTo(-k * 0.6, 0); ctx.lineTo(k * 0.7, k); ctx.stroke(); }, () => quickPress('b'));
 }
 // on the river map: the way in to the Trick Bridges (under the Beyond the Wend sign)
-function drawQuickSign(u) { const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6 + (wendReached() || params.has('all') ? bs + 22 * u : 0);
+function drawQuickSign(u) { const bs = Math.round(56 * u), x = W - bs - 12, y = 58 * u + 6 + bs + 22 * u; // v4.9: under the Beyond the Wend sign, which now always shows
   arcadeButton('toquick', x, y, bs, 'orange', (k) => star(ctx, 0, 0, k * 1.1, '#fff8ec', 0), () => { sfx('chime'); toQuick(); });
   outlinedText('TRICK BRIDGES' + (PAD.used ? ' (RT)' : IS_TOUCH ? '' : ' (T)'), x - 8 * u, y + bs / 2, 13 * u, '#fff8ec', 'right'); }
