@@ -16,6 +16,7 @@ for a in sys.argv[3:]:
     if CL: fgish = ndimage.binary_closing(fgish, iterations=CL) | fgish
     lab, n = ndimage.label(~fgish); edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
     bgm = np.isin(lab, list(edge)); fg = ~bgm
+    fg &= ~(ndimage.binary_dilation(bgm, iterations=4) & (d < 45)) # trim the cream fringe left by closing the gaps
     lab2, n2 = ndimage.label(fg); sizes = ndimage.sum(fg, lab2, range(1, n2 + 1)); keep = np.zeros_like(fg)
     for i, s in enumerate(sizes):
         if s > 60: keep |= lab2 == i + 1
