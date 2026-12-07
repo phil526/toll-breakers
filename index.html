@@ -2591,13 +2591,17 @@ function press(btn) {
     if (G.result || G.paused) return menuPress(btn);
     if (G.boonPick) { if (btn === 'left') { G.boonPick.sel = (G.boonPick.sel + 2) % 3; sfx('tick'); } else if (btn === 'right') { G.boonPick.sel = (G.boonPick.sel + 1) % 3; sfx('tick'); } else if (btn === 'a') pickBoon(G.boonPick.sel); else if (btn === 'x') rerollBoons(); return; }
     if (btn === 'a') { if (G.S.state === 'fly') { if (!usePower() && (G.S.flying[0] ? G.S.flying[0].getUserData().hitT : true)) G.ff = true; } else if (!G.kbAim && !G.aim.drag) { G.kbAim = true; sfx('stretch'); } else fire(); }
-    else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', G.li >= Q0 ? 'TRICK BRIDGES' : G.li >= W0 ? 'WEND MAP' : 'RIVER MAP', soundLabel(), musicLabel()]; G.sel = 0; sfx('tick'); }
+    else if (btn === 'b' || btn === 'start') { G.paused = true; G.menu = ['CARRY ON', 'START AGAIN', G.li >= Q0 ? 'TRICK BRIDGES' : G.li >= W0 ? 'WEND MAP' : 'RIVER MAP', soundLabel(), musicLabel(), ...(ARCADE ? ['BACK TO ARCADE'] : [])]; G.sel = 0; sfx('tick'); }
     else if (btn === 'x') { startLevel(G.li, G.lastTeam || null); sfx('chime'); }
     else if (btn === 'y') { G.look = !G.look; sfx('tick'); }
     else if (btn === 'lb') swapHero('prev');
     else if (btn === 'rb') swapHero('next');
   }
 }
+// Played from the Trocadero Arcade website (phil526.github.io): the title and pause menus then offer
+// BACK TO ARCADE, which opens the arcade's home page. Hidden on the Claude link and elsewhere (?arcade shows it anywhere).
+const ARCADE = location.hostname === 'phil526.github.io' || new URLSearchParams(location.search).has('arcade');
+const goToArcade = () => { setTimeout(() => { location.href = 'https://phil526.github.io/'; }, 200); };
 const soundLabel = () => 'SOUND: ' + (SAVE.sound ? 'ON' : 'OFF');
 const musicLabel = () => 'MUSIC: ' + (SAVE.music ? 'ON' : 'OFF');
 function menuPress(btn) {
@@ -2614,6 +2618,7 @@ function menuPick(item) {
   if (item === 'PLAY') { G.scene = 'map'; G.mapSel = Math.min(LEVELS.length - 1, firstOpen()); G.menu = null; musicPlay('map'); }
   else if (item === 'THE STORY') { G.scene = 'intro'; G.introI = 0; G.introT2 = 0; G.menu = null; }
   else if (item === 'CARRY ON') { G.paused = false; G.menu = null; }
+  else if (item === 'BACK TO ARCADE') goToArcade();
   else if (item === 'START AGAIN' || item === 'TRY AGAIN') { G.paused = false; G.menu = null; startLevel(G.li, G.lastTeam || null); }
   else if (item === 'RIVER MAP' || item === 'WEND MAP' || item === 'TRICK BRIDGES') { G.paused = false; G.menu = null; toMap(); }
   else if (item === 'LEAVE THE SHOP') { G.shop = false; G.menu = null; }
@@ -2651,7 +2656,7 @@ function mapPress(btn) {
   else if (btn === 'b') { G.scene = 'title'; titleMenu(); sfx('back'); musicPlay('title'); }
 }
 function mapWalk(to) { G.walk = { from: G.mapSel, to, t: 0 }; G.mapSel = to; }
-function titleMenu() { G.menu = ['PLAY', 'THE STORY', soundLabel(), musicLabel()]; G.sel = 0; }
+function titleMenu() { G.menu = ['PLAY', 'THE STORY', soundLabel(), musicLabel(), ...(ARCADE ? ['BACK TO ARCADE'] : [])]; G.sel = 0; }
 
 // pointer
 const PTR = { down: false, id: null };
