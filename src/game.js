@@ -877,6 +877,7 @@ function drawResult(u) {
   if (R.t > 0.6) drawMenu(G.menu, cx, top + 250 * u + extra, u * 0.9);
 }
 function drawTitle() {
+  if (window.FSB) FSB.menu(); // full screen button, top right, while the title shows
   const key = SPR.title_key; // Bristle the mascot, hugging the acorn he won back (painted key art)
   if (key) { const k = Math.max(W / key.width, H / key.height) * (1.02 + Math.sin(G.t * 0.25) * 0.01); ctx.drawImage(key, (W - key.width * k) * 0.35, (H - key.height * k) * 0.7, key.width * k, key.height * k); }
   else if (SPR.bg_0) { const im = SPR.bg_0; const k = Math.max(W / im.width, H / im.height); ctx.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) * 0.6, im.width * k, im.height * k); } else drawBackdrop(0, G.t * 0.6, 30);
