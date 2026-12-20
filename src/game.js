@@ -323,7 +323,7 @@ window.addEventListener('keyup', (e) => { KEYS[keyName(e)] = false; KEYS[e.key] 
 if (IS_XBOX) { history.pushState({ tb: 1 }, ''); window.addEventListener('popstate', () => { history.pushState({ tb: 1 }, ''); press('b'); }); document.body.classList.add('xbox'); }
 
 function pollPad(dt) {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : []; let p = null; for (const q of pads) if (q && q.connected) { p = q; break; }
+  const pads = navigator.getGamepads ? (globalThis.TrocaderoPad?.read() ?? navigator.getGamepads()) : []; let p = null; for (const q of pads) if (q && q.connected) { p = q; break; }
   if (!p) { PAD.ax = PAD.ay = 0; return; }
   const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
   const map = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, rt: 7, start: 9, back: 8, up: 12, down: 13, left: 14, right: 15 };
@@ -1109,7 +1109,7 @@ function imgIcon(name) { return (k) => { const im = SPR[name]; if (!im) return; 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; G.t += dt;
-  pollPad(dt); if (navigator.getGamepads && [...navigator.getGamepads()].some((p) => p && p.connected)) PAD.used = true;
+  pollPad(dt); if (navigator.getGamepads && [...(globalThis.TrocaderoPad?.read() ?? navigator.getGamepads())].some((p) => p && p.connected)) PAD.used = true;
   if (G.scene === 'play' && !G.paused) { aimHeld(dt); for (let i = 0; i < (G.turbo || 1); i++) { updatePlay(G.turbo ? 1 / 60 : dt); updateFx(dt); } if (G.banner) G.banner.t += dt; if (G.hint > 0 && G.S.state !== 'aim') G.hint -= dt; }
   if (G.scene === 'intro') G.introT2 = (G.introT2 || 0) + dt;
   if (G.scene === 'replay') { updateReplay(dt); if (G.banner) G.banner.t += dt; }
